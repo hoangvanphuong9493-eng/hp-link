@@ -317,6 +317,14 @@ module HPLink3
         c>=ranges.map(&:first).min-1.0e-6 && c<=ranges.map(&:last).max+1.0e-6
       end
     end
+    # Two doors hung on the two faces of one divider share it: neither can cover it whole,
+    # both take the half-overlay hinge (B), even when the gap between them is off the middle
+    # of the divider (one door would read A, the other B). An outer side keeps A.
+    def shared_support_type(c,other_doors,outer=false)
+      return c[:type] if outer || !(c[:type]=='A' || (c[:type]=='C' && c[:adjacent]))
+      support=c[:b];side=Core.dot(Core.sub(c[:a][:center],support[:center]),c[:lateral])
+      other_doors.any? { |d| Core.dot(Core.sub(d[:center],support[:center]),c[:lateral])*side<0 } ? 'B' : 'A'
+    end
     # Door wider than tall by `ratio` (a flap door over an upper compartment).
     def flap_door?(door,ratio)
       w=door_width_axis(door);inplane=door[:axes].each_index.reject { |k| k==door[:ti] }.map { |k| door[:axes][k] }
@@ -600,7 +608,7 @@ module HPLink3
         hinge_templates=templates.select { |t| Operations.kind(t)=='hinge' && (family ? t['name'].to_s.strip.upcase.sub(/\s+[ABC]\z/,'')==family : !normalized(t['name']).include?('kinh')) }
         by_type=%w[A B C].to_h { |type| [type,hinge_templates.find { |t| t['name'].to_s.strip.upcase.end_with?(' '+type) } || hinge_ref] }
         doors=panels.select { |p| typed[path_key(p)]['role']=='door' }.sort_by { |d| door_order(d) }
-        previous=nil
+        previous=nil;jobs=[]
         doors.each do |door|
           # Hinges made by OneClick / another plugin stay; no second set of cups.
           if HPLink3.respond_to?(:foreign_hinge?) && HPLink3.foreign_hinge?(door[:entity])
@@ -624,9 +632,8 @@ module HPLink3
             end
             unless top.empty?
               support,c=top.min_by { |sp,cc| [%w[A B C].index(cc[:type]),-cc[:span]] }
-              template=by_type[c[:type]]
-              if template
-                add_plan.call(door,support,template,'ban_le');previous=nil;next
+              if by_type[c[:type]]
+                jobs << [door,support,c,nil];previous=nil;next
               end
             end
           end
@@ -643,14 +650,20 @@ module HPLink3
           # Neighbouring doors open as pairs: after a door hinged on its left, the next one
           # hinges on its right (and the other way round).
           prefer=chosen || (previous && neighbour_doors?(previous[0],door) ? -previous[1] : nil)
+          # HP Dựng Hình writes the hinge side it drew the door for (ban_le: trai / phai).
+          prefer ||= {'trai'=>-1,'phai'=>1}[door[:dh_hinge].to_s]
           support,c=candidates.min_by do |sp,cc|
             r=hinge_rank(cc,prefer,typed[path_key(sp)]['role']=='side')
             chosen ? [r[1],r[0]]+r[2..] : r # a side chosen by hand wins over everything
           end
           previous=[door,c[:side]]
-          template=by_type[c[:type]]
+          jobs << [door,support,c,chosen]
+        end
+        jobs.each do |door,support,c,chosen|
+          type=shared_support_type(c,jobs.reject { |j| j[0].equal?(door) || !j[1][:path].eql?(support[:path]) }.map(&:first),typed[path_key(support)]['role']=='side')
+          template=by_type[type]
           unless template
-            skipped << {'pair'=>"#{door[:name]} ↔ #{support[:name]}",'key'=>'ban_le','reason'=>"Cần mẫu bản lề tên kết thúc bằng \" #{c[:type]}\" (#{ {'A'=>'phủ hồi','B'=>'giữa hồi','C'=>'lọt hồi'}[c[:type]]})"};next
+            skipped << {'pair'=>"#{door[:name]} ↔ #{support[:name]}",'key'=>'ban_le','reason'=>"Cần mẫu bản lề tên kết thúc bằng \" #{type}\" (#{ {'A'=>'phủ hồi','B'=>'giữa hồi','C'=>'lọt hồi'}[type]})"};next
           end
           add_plan.call(door,support,template,'ban_le')
           plans.last['hinge_side']=chosen if chosen && plans.last && plans.last['a']==door[:path]

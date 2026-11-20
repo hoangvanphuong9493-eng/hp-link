@@ -13,7 +13,7 @@ module HPLink3
   # Whole projects (many cabinets) live in one model.
   MAX_RELATIONS=20_000
   MAX_PANELS=1500
-  VERSION = '3.33.0'.freeze
+  VERSION = '3.34.0'.freeze
   # A board has at least 5 faces: a triangle (stair gusset, corner piece) has 2 + 3.
   MIN_BOARD_FACES = 5
   # Smallest side of a part (mm): a 25 mm slat is a part (it was 30, so lam were left out).
@@ -413,10 +413,14 @@ module HPLink3
       # stays: the user knows the hinge that is fitted.
       return false if record['hinge_type_locked']
       c=Operations.hinge_contact(door,support);return false unless c
+      # Another door hung on the other face of the same divider: both are B.
+      index=cache[:hinges_by_support] ||= records_view(model).select { |r| hinge_record?(r) }.group_by { |r| r['b'] }
+      others=(index[record['b']] || []).reject { |r| r['a']==record['a'] }.filter_map { |r| cache[r['a']] ||= (read_panel(resolve(model,r['a'])) rescue nil) }
+      type=Workflow.shared_support_type(c,others,Operations.outer_side?(support))
       current=record['template'] || {};name=current['name'].to_s.strip.upcase
-      return false if name.end_with?(' '+c[:type]) || !name.match?(/\s[ABC]\z/)
+      return false if name.end_with?(' '+type) || !name.match?(/\s[ABC]\z/)
       family=name.sub(/\s+[ABC]\z/,'')
-      wanted=((config || {})['templates'] || []).find { |t| Operations.kind(t)=='hinge' && t['name'].to_s.strip.upcase==family+' '+c[:type] }
+      wanted=((config || {})['templates'] || []).find { |t| Operations.kind(t)=='hinge' && t['name'].to_s.strip.upcase==family+' '+type }
       return false unless wanted
       record['template']=wanted;record['catalog']=Workflow.catalog_closure(wanted,config['templates']);record['settings_dirty']=true
       true
@@ -955,24 +959,31 @@ module HPLink3
     menu.set_validation_proc(item) { safe_mode? ? MF_CHECKED : MF_UNCHECKED }
     menu.add_item('Khảo sát vùng chọn') { safe_call { Audit.export } }
     @toolbar=UI::Toolbar.new('HP LINK 3');@commands=[]
+    # Grouped by colour: links (blue), editing links (violet / red), names (green), tags
+    # (orange), tools (grey); a separator between the groups.
     [
       ['Liên kết tự động','automatic','Chọn cụm tủ → chọn bộ quy luật → thực hiện',lambda { show('auto') }],
       ['Liên kết thủ công','manual','Chọn mẫu → chọn hai tấm hoặc bấm lần lượt trên model',lambda { show('manual') }],
-      ['Cài đặt HP LINK','settings','Cài đặt mẫu liên kết và bộ quy luật',lambda { show('library') }],
       ['Cập nhật liên kết','update','Tính lại liên kết theo kích thước hiện tại (đang chọn đối tượng: chỉ đối tượng đó)',lambda { update_command }],
-      ['Xóa vị trí liên kết','delete_station','Bấm icon rồi bấm vào cam/chốt/mộng/rãnh cần xóa (của HP LINK hoặc plugin khác như OneClick), kể cả trong group lồng nhau. Esc để thoát.',lambda { delete_station_command }],
+      :separator,
       ['Đảo mặt cam / đổi bên bản lề','flip_face','Bấm vào cam (của HP LINK hoặc plugin khác như OneClick) để đảo sang mặt kia (giữ Ctrl: cả liên kết); bấm vào mặt tấm có cam để chuyển các cam sang mặt đối diện; bấm vào bản lề hoặc cánh để đổi bản lề sang bên kia cánh. Esc để thoát.',lambda { flip_face_command(false) }],
       ['Di chuyển liên kết','move_station','Bấm vào vị trí liên kết (của HP LINK hoặc plugin khác như OneClick), bấm về phía muốn dời rồi nhập khoảng cách (mm). Giữ Ctrl khi chọn: dời cả liên kết. Esc để thoát.',lambda { move_station_command }],
-      ['Khảo sát OneClick (mẫu chuẩn)','audit','Chọn một tủ đã liên kết bằng OneClick → xuất JSON đầy đủ thuộc tính và hình học các liên kết để HP LINK làm theo.',lambda { Audit.export_oneclick }],
+      ['Xóa vị trí liên kết','delete_station','Bấm icon rồi bấm vào cam/chốt/mộng/rãnh cần xóa (của HP LINK hoặc plugin khác như OneClick), kể cả trong group lồng nhau. Esc để thoát.',lambda { delete_station_command }],
+      ['Xóa tất cả liên kết trong đối tượng','delete_all','Xóa mọi liên kết HP LINK (và nếu muốn, cả liên kết của plugin khác) trong cụm/tấm đang chọn, hoặc bấm vào cụm trên model (Ctrl: chỉ tấm dưới chuột).',lambda { remove_command }],
+      :separator,
       ['Đặt tên nhóm','group_name','Chọn khối tủ → nhập tên nhóm: mọi chi tiết bên trong có tên nhóm, tên chi tiết và ID đánh số tự động theo thứ tự ([82]   Tấm nóc). Chi tiết thêm sau nhận ID khi bấm Cập nhật liên kết.',lambda { group_name_command }],
       ['Tìm theo ID','find','Gõ ID chi tiết (số trong ngoặc vuông ở tên, vd 82) hoặc tên, cách nhau bằng dấu phẩy: chỉ hiện các chi tiết đó. Hiện lại tất cả để bỏ.',lambda { find_command }],
+      :separator,
       ['Gắn nhãn tấm','label','Chọn tủ hoặc tấm → gắn tem trên mặt tấm: nhóm, tên chi tiết, vật liệu và mũi tên hướng vân. Nhẹ (mỗi ký tự là 1 component dùng chung, tag HP_NHAN), tự cập nhật khi bấm Cập nhật liên kết.',lambda { label_command }],
       ['Xoay tem','grain','Gõ góc (mặc định 90°; gõ 0 = trở về tự động theo cạnh dài) rồi Enter, bấm vào tấm hoặc tem của tấm: mũi tên hướng vân xoay theo góc đó, chữ luôn nằm ngang dễ đọc. Giữ theo mã tấm OneClick khi dựng lại tủ. Esc để thoát.',lambda { grain_command }],
       ['Ẩn / hiện tem','label_hide','Bật / tắt hiển thị toàn bộ tem HP LINK (tag HP_NHAN). Không xóa gì.',lambda { toggle_labels_command }],
       ['Xóa tem','label_delete','Xóa tem HP LINK của tủ / tấm đang chọn; không chọn gì thì xóa tem cả file. Có thể Ctrl+Z.',lambda { remove_labels_command }],
-      ['Giảm dung lượng file','slim','Dọn phần thừa của HP LINK (không đụng vật liệu / component của OneClick), rút gọn dữ liệu HP LINK, xóa quan hệ mồ côi. Lưu file sau đó để thấy dung lượng mới.',lambda { reduce_file_size }],
-      ['Xóa tất cả liên kết trong đối tượng','delete_all','Xóa mọi liên kết HP LINK (và nếu muốn, cả liên kết của plugin khác) trong cụm/tấm đang chọn, hoặc bấm vào cụm trên model (Ctrl: chỉ tấm dưới chuột).',lambda { remove_command }]
+      :separator,
+      ['Cài đặt HP LINK','settings','Cài đặt mẫu liên kết và bộ quy luật',lambda { show('library') }],
+      ['Khảo sát OneClick (mẫu chuẩn)','audit','Chọn một tủ đã liên kết bằng OneClick → xuất JSON đầy đủ thuộc tính và hình học các liên kết để HP LINK làm theo.',lambda { Audit.export_oneclick }],
+      ['Giảm dung lượng file','slim','Dọn phần thừa của HP LINK (không đụng vật liệu / component của OneClick), rút gọn dữ liệu HP LINK, xóa quan hệ mồ côi. Lưu file sau đó để thấy dung lượng mới.',lambda { reduce_file_size }]
     ].each do |title,icon,tip,action|
+      if title==:separator then @toolbar.add_separator;next end
       command=UI::Command.new(title) { safe_call { action.call } }
       command.tooltip=title;command.status_bar_text=tip
       command.small_icon=File.join(__dir__,'icons',icon+'_24.png')

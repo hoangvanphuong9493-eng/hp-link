@@ -1,3 +1,15 @@
+# HP LINK 3.34.0 — tủ dựng bằng HP Dựng Hình, bản lề hai cánh chung thanh chia, icon mới
+
+- **Tủ dựng bằng HP Dựng Hình (TuCauThang)**: tấm không có dữ liệu OneClick, nên HP LINK đoán vai trò theo tên và đoán sai. Len chân bị coi là chia đứng và bắt Dogbone vào đáy, dù giới hạn 90 mm và quy luật Len chân đang là "Không". Thành trái / Tấm trước / Tấm sau của ngăn kéo không được nhận là ngăn kéo, nên đáy ngăn kéo không phay rãnh. Nay HP LINK đọc loại tấm do HP Dựng Hình ghi (`TuCauThang_Tam/loai`) như loại tấm OneClick: hồi, nóc, đáy, hậu, cánh, chia đứng, đợt, len chân, thanh chân, giằng trên, thanh chặn cánh và các tấm ngăn kéo. Group tủ (`TuCauThang_Tu`) là một tủ khi Cập nhật. Mã tấm (`uid`) dùng để giữ liên kết khi dựng lại. Bên bản lề HP Dựng Hình vẽ (`ban_le` trái / phải) được ưu tiên.
+- **Mã vật liệu trên tem**: lấy mã vật liệu của HP Dựng Hình (`vat_lieu`). Màu dán cạnh dạng "#70FFFF" không còn bị lấy làm mã vật liệu khi mặt tấm mất dấu dán cạnh.
+- **Hai cánh chung một thanh chia**: cả hai dùng bản lề **B** (giữa hồi). Trước đây khe giữa hai cánh lệch khỏi tâm thanh chia vài mm thì một cánh ra A, cánh kia ra B hoặc C. Cập nhật cũng giữ B. Hồi ngoài vẫn A.
+- **Icon và thanh công cụ**: vẽ lại theo nhóm màu, có vạch ngăn giữa các nhóm.
+  - Liên kết (xanh dương): tự động, thủ công, cập nhật.
+  - Sửa liên kết (tím / đỏ): đảo mặt / đổi bên bản lề, di chuyển, xóa vị trí, xóa tất cả.
+  - Đặt tên / tìm ID (xanh lá).
+  - Tem (cam): gắn tem, xoay tem, ẩn / hiện, xóa tem.
+  - Công cụ (xám): cài đặt, khảo sát, giảm dung lượng.
+
 # HP LINK 3.33.0 — hộp góc sau có cam chốt, cánh lật bản lề cạnh trên, dán cạnh cả group (A_TUY_N__P_NG_.skp, BM 1)
 
 - **Hộp góc sau (corner_back của OneClick)**: hai tấm hộp góc sau trên không có liên kết nào vì hai lý do:

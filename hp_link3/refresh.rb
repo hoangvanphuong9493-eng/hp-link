@@ -34,7 +34,11 @@ module HPLink3
         end
       end
     end
-    def fuji_frame?(entity);entity.get_attribute('fuji_dict','comp_type',nil)=='FujiFrame' || (entity.definition.get_attribute('fuji_dict','comp_type',nil)=='FujiFrame' rescue false);end
+    # A cabinet: OneClick frame, or a cabinet group of HP Dựng Hình (TuCauThang_Tu).
+    def fuji_frame?(entity)
+      entity.get_attribute('fuji_dict','comp_type',nil)=='FujiFrame' || (entity.definition.get_attribute('fuji_dict','comp_type',nil)=='FujiFrame' rescue false) ||
+        !entity.get_attribute('TuCauThang_Tu','params',nil).nil?
+    end
     # The cabinet a rule-set relation belongs to. Runs since 2.0 store it; a run on hand-picked
     # boards stores none (anchor recovery). Older files: the innermost OneClick frame around
     # the board, never a room group around several cabinets.

@@ -595,10 +595,13 @@ module HPLink3
     def board_material(panel)
       node=panel[:entity]
       return material_name(node.material) if node.material
+      # HP Dựng Hình writes the material code of each board (vat_lieu).
+      own=(dunghinh_attribute(node,'material') rescue nil);return own if own
       counts=Hash.new(0)
       panel[:faces].each do |f|
         next if f.get_attribute(DICT,'band_relation') || f.get_attribute('fuji_dict','edge_banding')
-        [f.material,(f.back_material if f.respond_to?(:back_material))].compact.each { |m| counts[material_name(m)]+=1 }
+        # A face painted with a band colour ("#70FFFF") whose band mark was lost is a band.
+        [f.material,(f.back_material if f.respond_to?(:back_material))].compact.each { |m| n=material_name(m);counts[n]+=1 unless n.match?(/\A#\h{6}\z/) }
       end
       return counts.max_by(&:last).first unless counts.empty?
       path=(resolve(Sketchup.active_model,panel[:path]) rescue [node])

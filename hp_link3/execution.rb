@@ -77,6 +77,27 @@ module HPLink3
         value=holder.get_attribute('fuji_dict',key,nil)
         return value.to_s if value.is_a?(String) && !value.empty?
       end
+      dunghinh_attribute(node,key)
+    end
+    # Boards built with HP Dựng Hình (TuCauThang plugin) carry no OneClick data, only the kind
+    # of part (TuCauThang_Tam / loai): read as the OneClick sheet type it stands for, so
+    # roles, drawers, doors, plinths and the rules work as on a OneClick cabinet.
+    DUNGHINH_DICT='TuCauThang_Tam'.freeze
+    DUNGHINH_SHEETS={'hoi_trai'=>'ENDL','hoi_phai'=>'ENDR','noc'=>'TOP','day'=>'BOTTOM','hau'=>'smart_back','canh'=>'smart_door',
+      'vach'=>'VER_DIV','dot'=>'HOZ_DIV','len_chan'=>'TOEBASE','thanh_chan'=>'BOTTOM_STRETCHER','chan_phu'=>'BOTTOM_STRETCHER',
+      'giang_tren'=>'TOP_STRETCHER','chan_canh'=>'DRAWER_SUPPORT','nk_thanh_trai'=>'ENDL_DRAWER','nk_thanh_phai'=>'ENDR_DRAWER',
+      'nk_truoc'=>'FRONT_DRAWER','nk_sau'=>'BACK_DRAWER','nk_day'=>'BOTTOM_DRAWER','nk_mat'=>'DRAWER_DOOR'}.freeze
+    DUNGHINH_COMPS={'hau'=>'back','canh'=>'door'}.freeze
+    def dunghinh_attribute(node,key)
+      kind=node.get_attribute(DUNGHINH_DICT,'loai',nil).to_s rescue ''
+      return nil if kind.empty?
+      case key
+      when 'sheet_type' then DUNGHINH_SHEETS[kind]
+      when 'comp_type' then DUNGHINH_COMPS[kind]
+      when 'sheet_id' then (uid=node.get_attribute(DUNGHINH_DICT,'uid',nil).to_s).empty? ? nil : "tct:#{uid}"
+      when 'material','material_name' then (v=node.get_attribute(DUNGHINH_DICT,'vat_lieu',nil).to_s).empty? ? nil : v
+      end
+    rescue StandardError
       nil
     end
     def scan_panels(model)
@@ -104,6 +125,7 @@ module HPLink3
             panel[:scope]=(path==root_path ? 'selection' : scope)
             panel[:definition_name]=node.definition.name.to_s;panel[:tag]=node.layer.name.to_s
             panel[:oc_sheet_type]=oneclick_attribute(node,'sheet_type');panel[:oc_comp_type]=oneclick_attribute(node,'comp_type')
+            panel[:dh_hinge]=(node.get_attribute(DUNGHINH_DICT,'ban_le',nil) rescue nil)
             panel[:name]=node.name.to_s.empty? ? node.definition.name.to_s : node.name.to_s
             panel[:name]="Tấm #{panels.length+1}" if panel[:name].empty?
             panels << panel
