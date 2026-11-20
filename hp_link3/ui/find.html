@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tìm theo ID</title>
+<style>
+:root{--line:#d7dde6;--blue:#2563eb;--text:#1d2939;--muted:#667085;--bg:#f5f6f8;--panel:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--line:#3b4252;--text:#e5e7eb;--muted:#9aa4b2;--bg:#1f2329;--panel:#2a2f37}}
+*{box-sizing:border-box}body{margin:0;padding:10px;font:13px "Segoe UI",system-ui,sans-serif;color:var(--text);background:var(--bg)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-bottom:8px}
+label.ck{display:flex;align-items:center;gap:7px;margin:3px 0;cursor:pointer}label.ck input{margin:0}
+p{margin:6px 0 4px;color:var(--text)}input[type=text]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;font:inherit;background:var(--panel);color:var(--text)}
+.row{display:flex;gap:6px;margin-top:8px}button{flex:1;padding:7px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font:inherit;cursor:pointer}
+button.primary{border-color:var(--blue);color:var(--blue)}button:hover{background:#eef3ff}
+#out{font-size:12px;color:var(--muted);min-height:16px;margin-top:6px;word-break:break-word}#out.bad{color:#c2410c}
+</style></head><body>
+<div class="box">
+<label class="ck"><input type="checkbox" id="byId" checked> Tìm theo ID</label>
+<label class="ck"><input type="checkbox" id="byName"> Tìm theo tên</label>
+<label class="ck"><input type="checkbox" id="keep"> Giữ trạng thái ẩn (khi đóng cửa sổ)</label>
+</div>
+<p>Nhập tên hoặc ID, phân tách bằng dấu phẩy</p>
+<input type="text" id="text" placeholder="vd: 82, 85, 101" autofocus>
+<div class="row"><button class="primary" id="run">Thực hiện</button><button id="all">Hiện lại tất cả</button></div>
+<div id="out"></div>
+<script>
+const $=id=>document.getElementById(id);
+try{const s=JSON.parse(localStorage.getItem('hp_link3_find')||'{}');if('byId' in s)$('byId').checked=s.byId;if('byName' in s)$('byName').checked=s.byName;if('keep' in s)$('keep').checked=s.keep;if(s.text)$('text').value=s.text;}catch(e){}
+function save(){try{localStorage.setItem('hp_link3_find',JSON.stringify({byId:$('byId').checked,byName:$('byName').checked,keep:$('keep').checked,text:$('text').value}));}catch(e){}}
+function call(name,arg){if(window.sketchup&&window.sketchup[name])window.sketchup[name](arg);else show({error:'Chạy trong SketchUp sau khi cài HP LINK 3.'});}
+function run(){save();call('hp3_find',JSON.stringify({by_id:$('byId').checked,by_name:$('byName').checked,keep:$('keep').checked,text:$('text').value}));}
+function show(r){const o=$('out');o.className='';
+  if(r.error){o.className='bad';o.textContent=r.error;return;}
+  if('restored' in r){o.textContent='Đã hiện lại tất cả'+(r.restored?' ('+r.restored+' đối tượng).':'.');return;}
+  if(!r.count){o.className='bad';o.textContent='Không tìm thấy: '+(r.missing||[]).join(', ');return;}
+  o.textContent='Đang hiện '+r.count+' chi tiết: '+r.names.join(' · ')+(r.missing&&r.missing.length?' — không thấy: '+r.missing.join(', '):'');
+  if(r.missing&&r.missing.length)o.className='bad';}
+window.HP3Found=show;
+$('run').onclick=run;$('all').onclick=()=>call('hp3_find_restore','');
+$('text').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
+$('keep').onchange=()=>{save();call('hp3_find_keep',$('keep').checked);};
+['byId','byName'].forEach(id=>$(id).onchange=save);
+</script></body></html>
