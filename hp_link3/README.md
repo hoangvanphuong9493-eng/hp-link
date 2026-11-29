@@ -1,3 +1,14 @@
+# HP LINK 3.35.0 — giao diện gọn, dùng mượt hơn
+
+- **Thanh chọn trang**: 5 thẻ trên một hàng (Tự động · Thủ công · Mẫu liên kết · Quy luật · Cài đặt). Các trang ít dùng nằm trong **Khác ▾** (Khôi phục liên kết, Kiểm tra & khảo sát, Tích hợp OneClick, Mô phỏng khoảng cách). Thanh này luôn nằm ở đầu cửa sổ khi cuộn. Trước đây là 10 nút xếp 3 hàng.
+- **Bỏ phần lặp lại** trên mọi trang: tiêu đề lớn, nút Xuất / Nhập cấu hình, khung thông báo vàng. Xuất / Nhập cấu hình chuyển vào Cài đặt → Sao lưu cấu hình.
+- **Cài đặt** chia nhóm: Cam / chốt / mộng, Mặt cam, Bản lề, Dán cạnh & rãnh, Nhận diện & đầu ra. Mỗi mục có đơn vị (mm, lần) và ghi chú ngắn. Ô số báo đỏ khi gõ sai. Mục bật / tắt là công tắc thay cho gõ 1 / 0. Nút **Áp dụng vào model** luôn nằm ở đáy cửa sổ. Mỗi thay đổi được lưu ngay, góc phải thanh trên hiện "✓ Đã lưu".
+- **Quy luật**: chọn bộ quy luật bằng một ô chọn, thêm nút **Nhân bản** bộ quy luật. Bảng quy luật hiện đủ tên mẫu (trước bị cắt còn 1 chữ).
+- **Mẫu liên kết**: một trang có nút chuyển "Liên kết giữa 2 tấm / Dán cạnh, rãnh, layer…".
+- **Liên kết tự động**: nút **▶ Thực hiện** lớn, bên cạnh là "Kiểm tra trước". Sửa bộ quy luật và quản lý liên kết thành liên kết chữ phía dưới. Ghi chú mặt cam cập nhật theo quy tắc mặt khuất.
+- **Khôi phục liên kết**: lọc (Cần xử lý / Tạm ngưng / Tất cả), tìm theo mẫu hoặc tên tấm, hiện 40 dòng mỗi lần ("Xem thêm"). Nút xóa từng vị trí gom vào mục thu gọn. Với 950 liên kết, trang dựng 103 nút thay vì 3.807. Dòng báo "… liên kết cần khôi phục" bấm được để mở thẳng danh sách.
+- **Cửa sổ không còn nhảy kích thước** (520 ↔ 1250 px) khi đổi trang: giữ cỡ và vị trí bạn đặt; mọi trang tự co giãn từ 440 px trở lên.
+
 # HP LINK 3.34.0 — tủ dựng bằng HP Dựng Hình, bản lề hai cánh chung thanh chia, icon mới
 
 - **Tủ dựng bằng HP Dựng Hình (TuCauThang)**: tấm không có dữ liệu OneClick, nên HP LINK đoán vai trò theo tên và đoán sai. Len chân bị coi là chia đứng và bắt Dogbone vào đáy, dù giới hạn 90 mm và quy luật Len chân đang là "Không". Thành trái / Tấm trước / Tấm sau của ngăn kéo không được nhận là ngăn kéo, nên đáy ngăn kéo không phay rãnh. Nay HP LINK đọc loại tấm do HP Dựng Hình ghi (`TuCauThang_Tam/loai`) như loại tấm OneClick: hồi, nóc, đáy, hậu, cánh, chia đứng, đợt, len chân, thanh chân, giằng trên, thanh chặn cánh và các tấm ngăn kéo. Group tủ (`TuCauThang_Tu`) là một tủ khi Cập nhật. Mã tấm (`uid`) dùng để giữ liên kết khi dựng lại. Bên bản lề HP Dựng Hình vẽ (`ban_le` trái / phải) được ưu tiên.

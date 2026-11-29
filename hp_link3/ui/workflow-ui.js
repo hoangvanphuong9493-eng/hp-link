@@ -41,8 +41,11 @@
       c.append(field('Tạo bản lề cánh (tự chọn A phủ hồi / B giữa hồi / C lọt hồi)',state.hinges!==false,v=>change('hinges',v),'checkbox'));
       const advanced=el('details');advanced.append(el('summary','Tùy chọn nhận diện'),field('Trục chiều cao tủ',state.upAxis,v=>change('upAxis',v),'select',[['z','Trục Z'],['y','Trục Y'],['x','Trục X']]));c.append(advanced);
       function run(dry){const current=getConfig();nativeCall('hp_link_auto',{config:current,rule_set_id:state.setId,product:state.product,roles:overrides,options:{up_axis:state.upAxis,hinges:state.hinges!==false},replace_existing:state.replace},dry);}
-      const actions=el('div',null,'buttons');actions.append(button('Kiểm tra vùng chọn',()=>run(true)),button('Thực hiện',()=>run(false),'primary'),button('Sửa bộ quy luật',()=>navigate('rules')),button('Xóa / quản lý liên kết',()=>{navigate('recovery');if(root.sketchup?.hp_link_relations)root.sketchup.hp_link_relations();}));c.append(actions);
-      wrap.append(c,showReport(),el('p','Mặt cam: tấm ngang cao tới mức Cao đổi mặt cam (mặc định 1700 mm tính từ gốc tọa độ SketchUp Z=0 — mặt sàn; đổi mốc về chân tủ trong Cài đặt chung) quay xuống, cao hơn quay lên; tấm đứng quay vào trong tủ. Vai trò tấm lấy theo thẻ OneClick khi có.','workflow-note'));return wrap;
+      // Main action large; checking beside it; the rest as quiet links underneath.
+      const actions=el('div',null,'run-actions');actions.append(button('▶ Thực hiện',()=>run(false),'primary run-main'),button('Kiểm tra trước',()=>run(true)));
+      const links=el('div',null,'run-links');links.append(button('Sửa bộ quy luật',()=>navigate('rules'),'mn-link'),button('Xóa / quản lý liên kết',()=>{navigate('recovery');if(root.sketchup?.hp_link_relations)root.sketchup.hp_link_relations();},'mn-link'));
+      c.append(actions,links);
+      wrap.append(c,showReport(),el('p','Mặt cam: ưu tiên mặt khuất (áp tấm / tủ khác, tường); còn lại tấm ngang thấp hơn Cao đổi mặt cam quay xuống, cao hơn quay lên; tấm đứng quay vào trong tủ. Chỉnh ở Cài đặt → Mặt cam. Vai trò tấm lấy theo OneClick hoặc HP Dựng Hình khi có.','workflow-note'));return wrap;
     }
     // Same sections and order as OneClick's "Tạo liên kết" panel.
     const SECTIONS=[['Mẫu liên kết',['connector_pattern']],['Dán cạnh',['edge_banding']],['Rãnh',['groove']],['Cam chốt',['minifix']],['Mộng',['dogbone']],['Khoan mồi',['khoan_moi']],['Chốt đợt',['chot_dot']],['PatV',['patV']],['Rafix',['rafix']],['Cabineo',['cabineo']],['Cam U',[]],['Bản lề',['hinge']],['Khoan mồi ray',['mark_slide']],['Tiết diện',['intersect_edge']],['Khẩu âm dương',[]],['Liên kết tự do',['custom_path','layer']],['Liên kết mặt hộc',['drawer_door_fitting']],['Khấu',['halved_joint']]];

@@ -18,3 +18,95 @@ button.rule-set.active{outline:2px solid #2563eb}
 
 .mn{max-width:480px;display:flex;flex-direction:column;gap:8px}.mn-label{font-size:11px;color:var(--muted);margin-right:2px}.mn-recent{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.mn-chip{padding:3px 8px;font-size:12px;border-radius:12px}.mn-tabs{display:flex;flex-wrap:wrap;gap:4px}.mn-tab{padding:4px 9px;font-size:12px;border-radius:6px;background:#fff}.mn-tab.active,.mn-chip.active,.mn-tpl.active{background:var(--blue);color:#fff;border-color:var(--blue)}.mn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px;max-height:210px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px}.mn-tpl{padding:6px 4px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mn-opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px}.mn-opts select{flex:1 1 170px;font-size:12px}.mn-opts input:not([type=checkbox]){width:58px;font-size:12px}.mn-check{display:flex;align-items:center;gap:5px;font-size:12px}.mn-check input{width:auto}.mn-hint{font-size:12px;margin:0;color:#24415f;background:#eef3ff;border-radius:6px;padding:6px 8px}.mn-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.mn-link{background:none;border:none;color:var(--blue);text-decoration:underline;padding:2px}.mn-report{font-size:12px}.mn-report details p{margin:3px 0}
 .workflow-mode .design-notice{display:none}.workflow-mode #heading{font-size:17px;margin:4px 0 8px}
+
+/* ===== 3.35: compact, steady layout ===== */
+:root{--blue-pale:#eef3ff;--ok:#167a4a}
+body{font-size:13px}
+main{padding:0 16px 70px}
+header,.design-notice,footer{display:none}
+/* Navigation: five tabs on one line, the rest under "Khác", always on top. */
+#workspacebar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:nowrap;align-items:center;gap:2px;margin:0 -16px 14px;padding:8px 12px;background:rgba(245,247,251,.96);backdrop-filter:blur(4px);border-bottom:1px solid var(--line)}
+#workspacebar .tab,.workflow-mode #workspacebar .tab{font-size:12.5px;padding:7px 10px;border:1px solid transparent;border-radius:7px;background:transparent;white-space:nowrap;color:#33475f}
+#workspacebar .tab:hover{background:#e8eef9;color:var(--blue)}
+#workspacebar .tab.active{background:white;border-color:#c6d6f7;color:var(--blue);font-weight:600;box-shadow:0 1px 2px rgba(20,40,80,.08)}
+.more{position:relative}
+.more-menu{display:none;position:absolute;top:calc(100% + 4px);left:0;min-width:200px;background:white;border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 24px rgba(20,40,80,.16);padding:5px;z-index:30}
+.more.open .more-menu{display:block}
+.more-menu button{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:8px 10px;font-size:12.5px}
+.more-menu button:hover,.more-menu button.active{background:var(--blue-pale);color:var(--blue)}
+.save-state{margin-left:auto;font-size:11px;color:var(--ok);opacity:0;transition:opacity .3s;white-space:nowrap}
+.save-state.show{opacity:1}
+.link-status{margin:0 0 12px}
+/* Cards and buttons a little tighter, transitions soft. */
+.card{padding:16px;border-radius:11px;margin-bottom:12px}
+.card h2{font-size:15px;margin-bottom:6px}
+button{transition:background .15s,border-color .15s,color .15s}
+button:active{transform:translateY(1px)}
+.buttons{display:flex;gap:8px;flex-wrap:wrap}
+/* Segmented switch (Mẫu liên kết). */
+.segmented{display:inline-flex;background:#e6ebf3;border-radius:9px;padding:3px;margin:0 0 12px;gap:2px}
+.segmented button{border:0;background:transparent;border-radius:7px;padding:6px 12px;font-size:12.5px;color:#41556e}
+.segmented button.active{background:white;color:var(--blue);font-weight:600;box-shadow:0 1px 2px rgba(20,40,80,.12)}
+/* Settings: groups side by side when there is room, unit after each number. */
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:12px;align-items:start}
+.settings-grid .card{margin:0}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #eef1f6}
+.card>.set-row:first-of-type{border-top:0}
+.set-text{min-width:0}
+.set-text label{display:block;font-size:12.5px;color:var(--ink)}
+.set-text small{display:block;font-size:11px;color:var(--muted);line-height:1.45;margin-top:2px}
+.set-ctrl{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.set-ctrl input[type=number]{width:86px;text-align:right;padding:6px 8px}
+.set-ctrl select{width:190px;padding:6px 8px}
+.set-ctrl .unit{font-size:11px;color:var(--muted);min-width:26px}
+input.bad{border-color:#d44;background:#fff4f4}
+.switch{position:relative;display:inline-block;width:40px;height:22px;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch span{position:absolute;inset:0;background:#c9d2df;border-radius:22px;transition:background .2s}
+.switch span::before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:white;border-radius:50%;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.switch input:checked+span{background:var(--blue)}
+.switch input:checked+span::before{transform:translateX(18px)}
+.switch input:focus-visible+span{outline:2px solid #b4cbff;outline-offset:2px}
+.action-bar{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:rgba(255,255,255,.97);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(20,40,80,.06)}
+.action-bar .muted{font-size:11px}
+/* Rule sets: one chooser row; tables use the full width, template names readable. */
+.rule-layout.single{display:block}
+.rule-sets{border:0;padding:0;margin-bottom:10px}
+.set-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-start}
+.set-bar h3{flex:0 0 auto;margin:0 4px 0 0}
+.set-bar select{flex:1 1 180px;width:auto;padding:6px 8px}
+.set-bar button{padding:6px 10px;font-size:12px}
+.rule-grid{grid-template-columns:1fr}
+@media(min-width:1000px){.rule-grid{grid-template-columns:2fr 1fr}}
+.rule-box table td:nth-child(3){width:45%}
+.rule-box td select{min-width:150px;width:100%}
+.rule-box td{padding:8px}
+.rule-box .row{flex-wrap:wrap;align-items:end}
+.rule-box .row label.field{margin:0;min-width:200px}
+.pill-tabs{gap:4px;margin:10px 0}
+.pill-tabs button{font-size:12px;padding:6px 10px}
+@media(max-width:560px){.settings-grid{grid-template-columns:1fr}.set-ctrl select{width:150px}#workspacebar .tab{padding:7px 7px;font-size:12px}}
+.run-actions{display:flex;gap:8px;margin-top:14px}
+.run-actions .run-main{flex:1 1 auto;font-size:14px;font-weight:600;padding:11px 14px}
+.run-links{display:flex;gap:14px;margin-top:8px}
+.run-links .mn-link{font-size:12px}
+.more-menu{left:auto;right:0}
+.set-ctrl select{width:150px}
+@media(max-width:560px){.set-bar h3{display:none}}
+.list-tools{display:flex;gap:8px;margin:10px 0}
+.list-tools select{flex:0 0 170px;width:auto;padding:6px 8px}
+.list-tools input{flex:1 1 auto;padding:6px 9px}
+.relation-row{padding:10px 0}
+.relation-row button{font-size:12px;padding:5px 10px;margin:0 6px 6px 0}
+.relation-row details{border:0;margin:4px 0 0;padding:0}
+.relation-row summary{font-weight:500;color:var(--muted);margin:0 0 6px}
+.link-status.error{cursor:pointer}.link-status.error:hover{background:#ffe9e6}
+#workspacebar{position:sticky}
+.save-state{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:rgba(245,247,251,.96);padding:2px 4px}
+.crumb:empty{display:none}
+.crumb{font-size:11px;color:var(--muted);margin:-6px 0 10px;letter-spacing:.3px}
+.rule-box .row label.field{min-width:0;flex:1 1 170px}
+.rule-box .row select{max-width:100%}
+@media(max-width:480px){#workspacebar .tab,.workflow-mode #workspacebar .tab{padding:6px 6px;font-size:12px}main{padding:0 10px 70px}#workspacebar{margin:0 -10px 12px;padding:7px 6px}}
+.rule-box th:last-child:empty,.rule-box td:last-child:empty{display:none}
+@media(max-width:480px){.rule-box{padding:10px}.rule-box td{padding:6px 4px}.rule-box td select{min-width:110px}.card{padding:12px}}

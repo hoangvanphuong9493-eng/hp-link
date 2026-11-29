@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id), copy = x => JSON.parse(JSON.stringify(x));
   let config = copy(window.HPLinkCatalog), page = window.sketchup ? 'auto' : 'quick', selected = 'cam12', ruleGroup = 'Tủ / tủ trang trí';
   let simulation = {span:600,thickness:17.5,diameter:'12',depth:'14',offset:'50',ranges:'100:1,600:2,1200:3,1500:4,2000:5',maxGap:400};
+  const recoveryView={kind:'bad',text:'',shown:40};
   let nativeReport = null, originalOneClick = null, faceSign = 1, ruleSet = null, relations=[];
   function el(tag, text, className) { const n = document.createElement(tag); if (text != null) n.textContent = text; if (className) n.className = className; return n; }
   function toast(text) { $('toast').textContent=text; $('toast').style.display='block'; clearTimeout(toast.timer); toast.timer=setTimeout(()=>$('toast').style.display='none',4500); }
@@ -26,7 +27,8 @@
     return v;
   }
   try { const saved=localStorage.getItem('hp_link3_config'); if(saved)config=validConfig(JSON.parse(saved)); } catch(e) { /* A local browser can restrict storage; current session still works. */ }
-  function persist() { if(window.sketchup?.hp_link_config){clearTimeout(persist.nativeTimer);persist.nativeTimer=setTimeout(()=>window.sketchup.hp_link_config(JSON.stringify(config)),180);} try { localStorage.setItem('hp_link3_config',JSON.stringify(config)); } catch(e) { toast('Trình duyệt không lưu cục bộ được; dùng Xuất cấu hình để giữ thay đổi.'); } }
+  function persist() { savedMark(); if(window.sketchup?.hp_link_config){clearTimeout(persist.nativeTimer);persist.nativeTimer=setTimeout(()=>window.sketchup.hp_link_config(JSON.stringify(config)),180);} try { localStorage.setItem('hp_link3_config',JSON.stringify(config)); } catch(e) { toast('Trình duyệt không lưu cục bộ được; dùng Xuất cấu hình để giữ thay đổi.'); } }
+  function savedMark(){const m=document.querySelector('.save-state');if(!m)return;m.textContent='✓ Đã lưu';m.classList.add('show');clearTimeout(savedMark.t);savedMark.t=setTimeout(()=>m.classList.remove('show'),1400);}
   function saveText(name,text){if(window.sketchup?.hp_link_save_file){window.sketchup.hp_link_save_file(name,text);return;}const blob=new Blob([text],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function download(name, value) { saveText(name,JSON.stringify(value,null,2)); }
   $('export').onclick=()=>{download('HP_LINK_settings.json',config);toast('Đã xuất cấu hình HP LINK. Để xuất .data OneClick, dùng trang Tích hợp OneClick.');};
@@ -65,8 +67,11 @@
       const box=el('div',null,'preview');box.append(svg);result.append(box);const metrics=el('div',null,'metrics');for(const[v,label]of [[plan.count,'vị trí'],[plan.diameter+' mm','đường kính'],[plan.depth+' mm','độ sâu']]){const m=el('div',null,'metric');m.append(el('strong',v),el('span',label));metrics.append(m);}result.append(metrics,el('div',plan.positions.map(p=>Number(p.toFixed(3))+' mm').join(' · '),'coords'),el('p','Chỉ kiểm tra biên một chiều và khoảng giữa lỗ. Chưa kiểm tra tiếp xúc 3D, rãnh, bản lề hay đầu ra CNC.'));}catch(e){result.append(el('div',e.message,'error'));}}
     draw();return columns;
   }
-  function library(){return settingsUI.library(false);}
-  function other(){return settingsUI.library(true);}
+  // Joints between two boards and the other templates (banding, grooves, layers) are one
+  // page with a switch, as they are one library.
+  function librarySwitch(){const sw=el('div',null,'segmented');sw.append(button('Liên kết giữa 2 tấm',()=>navigate('library'),page==='library'?'active':''),button('Dán cạnh, rãnh, layer…',()=>navigate('other'),page==='other'?'active':''));return sw;}
+  function library(){const w=el('div');w.append(librarySwitch(),settingsUI.library(false));return w;}
+  function other(){const w=el('div');w.append(librarySwitch(),settingsUI.library(true));return w;}
   // Rule table laid out as OneClick's "Quy luật liên kết tự động" (setting .data:
   // automatic_connection_rule_sets[].products / back_groove / edge_banding / anti_warp).
   // Checkboxes select rows for "Chọn nhanh liên kết"; a rule is on when it has a template.
@@ -137,12 +142,15 @@
     if(!config.rule_sets.length)config.rule_sets.push({id:uid(),name:'Bộ quy luật 1',code:'',anti_warp:{bottom:'',depth:'',diameter:'',edge:75,enabled:false,length:1550,tool:''},back_groove:null,edge_banding:null,products:{bed:{},drawer:{},plastic:{},unidentified:{},wall:{},wardrobe:{}}});
     if(!config.rule_sets.some(s=>s.id===ruleSet))ruleSet=config.rule_sets[0].id;
     const set=config.rule_sets.find(s=>s.id===ruleSet),before=config.rules.length;
-    const layout=el('div',null,'rule-layout'),side=el('div',null,'rule-sets'),main=el('div',null,'rule-main');
-    const sh=el('div',null,'row');sh.append(el('h3','Bộ quy luật'));
-    sh.append(button('Thêm',()=>{const id=uid();config.rule_sets.push({id,name:'Bộ quy luật '+(config.rule_sets.length+1),code:'',anti_warp:copy(set.anti_warp||{edge:75,enabled:false,length:1550}),back_groove:null,edge_banding:null,products:{bed:{},drawer:{},plastic:{},unidentified:{},wall:{},wardrobe:{}}});ruleSet=id;ruleChecked.clear();persist();render();},'primary'));
+    const layout=el('div',null,'rule-layout single'),side=el('div',null,'rule-sets'),main=el('div',null,'rule-main');
+    const sh=el('div',null,'row set-bar');sh.append(el('h3','Bộ quy luật'));
+    sh.append(button('+ Thêm',()=>{const id=uid();config.rule_sets.push({id,name:'Bộ quy luật '+(config.rule_sets.length+1),code:'',anti_warp:copy(set.anti_warp||{edge:75,enabled:false,length:1550}),back_groove:null,edge_banding:null,products:{bed:{},drawer:{},plastic:{},unidentified:{},wall:{},wardrobe:{}}});ruleSet=id;ruleChecked.clear();persist();render();},'primary'));
     sh.append(button('🗑',()=>{if(config.rule_sets.length<2)return toast('Cần giữ ít nhất một bộ quy luật.');if(!confirm('Xóa "'+set.name+'"?'))return;config.rule_sets=config.rule_sets.filter(s=>s.id!==set.id);config.rules=config.rules.filter(r=>r.set_id!==set.id);ruleSet=config.rule_sets[0].id;persist();render();},'danger'));
     side.append(sh);
-    for(const s of config.rule_sets){const b=button('',()=>{ruleSet=s.id;ruleChecked.clear();render();},'rule-set'+(s.id===set.id?' active':''));b.append(el('strong',s.name),el('small',s.code||''));side.append(b);}
+    // One compact chooser instead of a tall list of cards; a set can be copied to start a variant.
+    const pick=el('select');pick.setAttribute('aria-label','Chọn bộ quy luật');for(const s of config.rule_sets){const o=el('option',s.name+(s.code?' · '+s.code:''));o.value=s.id;pick.append(o);}pick.value=set.id;pick.onchange=()=>{ruleSet=pick.value;ruleChecked.clear();render();};
+    sh.insertBefore(pick,sh.children[1]);
+    sh.insertBefore(button('Nhân bản',()=>{const id=uid();const twin=copy(set);twin.id=id;twin.name=set.name+' (bản sao)';config.rule_sets.push(twin);for(const r of config.rules.filter(r=>r.set_id===set.id))config.rules.push(Object.assign(copy(r),{id:r.id.replace(set.id,id),set_id:id}));ruleSet=id;persist();render();toast('Đã nhân bản bộ quy luật.');}),sh.lastChild);
     const names=el('div',null,'row');names.append(field('Tên',set.name,v=>{set.name=v;persist();}),field('Mã quy luật',set.code||'',v=>{set.code=v;persist();}));main.append(names);
     const tabs=el('div',null,'pill-tabs');for(const[k,label]of RULE_TABS)tabs.append(button(label,()=>{ruleTab=k;ruleChecked.clear();render();},k===ruleTab?'active':''));main.append(tabs);
     if(ruleTab==='anti_warp')main.append(antiWarp(set));
@@ -165,7 +173,7 @@
     }
     if(config.rules.length!==before)persist();
     main.append(button('Áp dụng vào vùng chọn',()=>navigate('auto'),'primary'));
-    layout.append(side,main);c.append(layout);return c;
+    main.prepend(side);layout.append(main);c.append(layout);return c;
   }
   function checks(){const c=card('Khảo sát model SketchUp','Xuất báo cáo chỉ đọc trên vùng đang chọn; không tạo, xóa hoặc chuyển quyền quản lý liên kết cũ.');c.append(button('Cập nhật các liên kết RC',()=>{if(window.sketchup?.hp_link_update)window.sketchup.hp_link_update();else toast('Cần mở trong SketchUp.');},'primary'),button('Xuất JSON gia công tham chiếu',()=>{if(window.sketchup?.hp_link_export)window.sketchup.hp_link_export();else toast('Cần mở trong SketchUp.');}),button('Khảo sát OneClick (mẫu chuẩn) → JSON',()=>{if(window.sketchup?.hp_link_audit_oneclick)window.sketchup.hp_link_audit_oneclick();else toast('Cần mở trong SketchUp.');},'primary'),button('Khảo sát vùng chọn → JSON',()=>{if(window.sketchup?.hp_link_audit){window.sketchup.hp_link_audit();toast('Đang khảo sát vùng chọn.');}else toast('Chức năng này chạy trong SketchUp sau khi cài gói RBZ thiết kế.');},'primary'));if(nativeReport)c.append(el('div',nativeReport,'coords'));
     const statuses=el('div',null,'status-list');for(const [title,note] of [['Kích thước gia công','Sâu, đường kính, dao và số lượt hợp lệ.'],['Vị trí trên tấm','Đúng biên thật và khoảng mép; không chồng lỗ/rãnh.'],['Tấm và mặt tham chiếu','Còn tồn tại sau OneClick dựng lại tấm.'],['Xung đột phụ kiện','Tránh bản lề, ray, rãnh, vít trên cả hai tấm.'],['Trạng thái cập nhật','Không còn liên kết cũ hoặc việc đang chờ.'],['OneClick nhận dữ liệu','Đối chiếu operation, dao, mặt và G-code chuẩn.']]){const n=el('div',null,'status-item');n.append(el('strong',title),el('span',note),el('span','Tiêu chí thiết kế · chưa chạy trên model'));statuses.append(n);}const criteria=card('Các kiểm tra phải có trước khi xuất');criteria.append(statuses);const wrap=el('div');wrap.append(c,criteria);return wrap;}
@@ -182,24 +190,103 @@
     c.append(button('Làm mới danh sách',()=>native('hp_link_relations')),button('Cập nhật và khôi phục',()=>native('hp_link_update'),'primary'),button('🎯 Xóa vị trí liên kết (bấm trên model)',()=>native('hp_link_delete_station'),'danger'),button('Xóa tất cả trong đối tượng',()=>native('hp_link_remove'),'danger'),button('⇅ Đảo mặt cam — một vị trí',()=>window.sketchup?.hp_link_flip?window.sketchup.hp_link_flip(false):toast('Mở trong SketchUp.')),button('⇅ Đảo mặt cam — cả liên kết',()=>window.sketchup?.hp_link_flip?window.sketchup.hp_link_flip(true):toast('Mở trong SketchUp.')),button('✥ Di chuyển liên kết',()=>native('hp_link_move')));
     c.append(el('p','Xóa vị trí: bấm nút (hoặc icon đỏ trên toolbar HP LINK) rồi rê chuột vào cam/chốt/mộng/rãnh trên model — vị trí được tô đỏ, phần đi kèm trên tấm đối ứng tô cam — bấm để xóa. Không cần mở group, kể cả group lồng nhiều cấp. Esc để thoát, Ctrl+Z để hoàn tác. Xóa tất cả: chọn cụm/tấm rồi bấm, hoặc bấm nút khi chưa chọn gì rồi bấm vào cụm trên model (giữ Ctrl để chỉ chọn tấm dưới chuột).','muted'));
     if(!relations.length)c.append(el('p','Chưa có quan hệ HP LINK trong model hoặc chưa tải danh sách.'));
-    relations.forEach((r,i)=>{
+    // A project holds hundreds of relations: filter, search and show them 40 at a time
+    // (problems first) instead of building every row and button at once.
+    const bad=r=>!['ok','suppressed'].includes(r.status);
+    const tools=el('div',null,'list-tools'),kind=el('select'),find=el('input');
+    for(const[v,t]of [['bad','Cần xử lý ('+relations.filter(bad).length+')'],['suppressed','Tạm ngưng ('+relations.filter(r=>r.status==='suppressed').length+')'],['all','Tất cả ('+relations.length+')']]){const o=el('option',t);o.value=v;kind.append(o);}
+    kind.value=recoveryView.kind;find.placeholder='Tìm theo mẫu hoặc tên tấm…';find.value=recoveryView.text;
+    kind.onchange=()=>{recoveryView.kind=kind.value;recoveryView.shown=40;render();};
+    find.oninput=()=>{recoveryView.text=find.value;recoveryView.shown=40;clearTimeout(find.t);find.t=setTimeout(()=>{render();const f=document.querySelector('.list-tools input');if(f){f.focus();f.setSelectionRange(f.value.length,f.value.length);}},250);};
+    if(relations.length){tools.append(kind,find);c.append(tools);}
+    const q=recoveryView.text.trim().toLowerCase();
+    const list=relations.map((r,i)=>[r,i]).filter(([r])=>(recoveryView.kind==='all'||(recoveryView.kind==='bad'?bad(r):r.status==='suppressed'))&&(!q||((r.template||'')+' '+(r.pair||'')).toLowerCase().includes(q)));
+    if(relations.length&&!list.length)c.append(el('p',recoveryView.kind==='bad'&&!q?'Không có liên kết nào cần xử lý. Chọn "Tất cả" để xem toàn bộ.':'Không có liên kết khớp.','muted'));
+    list.slice(0,recoveryView.shown).forEach(([r,i])=>{
       const row=el('section',null,'relation-row');
       const message=r.status==='suppressed'?'Tạm ngưng theo cài đặt: '+r.suppressed_reason:r.status==='ok'?(r.anchored?'Đã lưu dấu; đang theo dõi thay đổi.':r.anchor_error?'Chưa lưu được dấu: '+r.anchor_error:'Chưa lưu dấu khôi phục; bấm Cập nhật.'):(r.error||'Cần kiểm tra liên kết.');
       row.append(el('h3',(i+1)+'. '+r.template+(r.pair?' · '+r.pair:'')),el('p',message,['ok','suppressed'].includes(r.status)?'muted':'error'));
       row.append(button(r.operation==='edge_banding'?'Gắn lại trên tấm đang chọn':'Gắn lại trên 2 tấm đang chọn',()=>native('hp_link_repair',{id:r.id})),button('Xóa toàn bộ quan hệ này',()=>native('hp_link_delete_relation',{id:r.id})));
-      (r.stations||[]).forEach((station,index)=>row.append(button('Xóa vị trí '+(index+1)+' · '+station,()=>native('hp_link_delete_relation',{id:r.id,station}))));c.append(row);
-    });return c;
+      if((r.stations||[]).length){const more=el('details');more.append(el('summary','Xóa từng vị trí ('+r.stations.length+')'));r.stations.forEach((station,index)=>more.append(button('Vị trí '+(index+1)+' · '+station,()=>native('hp_link_delete_relation',{id:r.id,station}))));row.append(more);}
+      c.append(row);
+    });
+    if(list.length>recoveryView.shown)c.append(button('Xem thêm ('+(list.length-recoveryView.shown)+' liên kết nữa)',()=>{recoveryView.shown+=40;render();}));
+    return c;
   }
-  function settings(){const c=card('Mặc định của xưởng','Các giá trị lấy từ file .data của bạn, khớp các ảnh cài đặt.');const grid=el('div',null,'form-grid');for(const f of config.settings)grid.append(field(f.label,f.value,v=>{f.value=v;persist();}));c.append(grid,el('p','Cam/chốt/mộng: kiểm tra hai cạnh tấm, chiều dày, chiều dài tiếp xúc và khe hẹp. Rãnh: ngưỡng ăn sâu riêng. Dán cạnh: ngưỡng dày và chiều dài riêng. Số đoạn áp dụng cho đường tròn. Dày tham khảo dùng để nhận diện vai trò, không thay độ dày thật. Khoảng tránh bản lề được giữ để trao đổi OneClick; HP LINK chưa sinh bản lề.'),button('Áp dụng cài đặt vào model',()=>{persist();if(window.sketchup?.hp_link_refresh_settings)window.sketchup.hp_link_refresh_settings(JSON.stringify(config));else toast('Mở trong SketchUp để cập nhật theo các ngưỡng mới.');},'primary'),button('Khôi phục thông số tham khảo',()=>{if(!confirm('Khôi phục toàn bộ cấu hình thiết kế?'))return;config=copy(window.HPLinkCatalog);selected=config.templates[0].id;persist();render();}));return c;}
+  // Settings grouped by what they act on, each with its unit and a short note; on / off
+  // settings are switches. Unknown (newer) settings show at the end with their own label.
+  const SETTING_GROUPS=[
+    ['Cam / chốt / mộng','Ngưỡng để tạo liên kết cạnh – mặt.',[
+      ['no_connector_dim','Chiều dài tối thiểu đoạn liên kết','mm','Đoạn tiếp xúc ngắn hơn thì không khoan (đo trên cạnh nối, như OneClick).'],
+      ['no_connector_thick','Dày tối thiểu của tấm','mm'],
+      ['no_fitting_gap','Khe hở tối thiểu trước mặt khoan','mm','Tấm cùng tủ đứng gần mặt cam hơn mức này: không lắp được phụ kiện.'],
+      ['two_face_offset','Lệch liên kết hai mặt cùng tấm','mm','0 = tắt.']]],
+    ['Mặt cam','Cam quay về phía nào của tấm.',[
+      ['cam_face_hidden','Ưu tiên mặt khuất','toggle','Mặt áp vào tấm / tủ khác hoặc tường nhận cam; tấm quay trước – sau đặt cam mặt sau.'],
+      ['cam_face_height','Cao đổi mặt cam','mm','Tấm ngang thấp hơn: cam quay xuống; cao hơn: quay lên.'],
+      ['cam_face_datum','Đo cao từ','select',null,[['1','Mặt sàn (Z = 0)'],['0','Chân tủ']]]]],
+    ['Bản lề','',[
+      ['hinge_avoidance_clearance','Khoảng tránh bản lề','mm'],
+      ['hinge_shelf_shift','Dời bản lề khi trùng đợt','mm','0 = tắt.'],
+      ['hinge_flap_ratio','Cánh lật: bản lề cạnh trên khi rộng gấp','lần','0 = tắt; ví dụ 1.5.']]],
+    ['Dán cạnh & rãnh','',[
+      ['no_edge_thick','Dày tối thiểu để dán cạnh','mm'],
+      ['min_edge_banding_length','Cạnh ngắn nhất được dán','mm'],
+      ['groove_min_depth','Sâu rãnh tối thiểu','mm']]],
+    ['Nhận diện & đầu ra','',[
+      ['default_part_thickness','Dày chi tiết tham khảo','mm','Để nhận vai trò tấm, không thay độ dày thật.'],
+      ['default_back_thickness','Dày hậu tham khảo','mm'],
+      ['num_of_segment','Số đoạn đường tròn','đoạn'],
+      ['auto_update','Tự cập nhật sau mỗi thao tác','toggle','Tắt: bấm Cập nhật khi xong — nhẹ máy, không chen vào lúc OneClick đổi kích thước.'],
+      ['oneclick_edge_attributes','Ghi dán cạnh cho nesting OneClick','toggle'],
+      ['output_oneclick_format','Đầu ra theo định dạng OneClick','toggle','Tắt: biên dạng HP cũ.']]]];
+  function settingRow(f,label,unit,help,choices){
+    const row=el('div',null,'set-row'),text=el('div',null,'set-text');text.append(el('label',label||f.label));if(help)text.append(el('small',help));
+    const ctrl=el('div',null,'set-ctrl');
+    const write=v=>{f.value=v;persist();};
+    if(unit==='toggle'){const sw=el('label',null,'switch'),cb=el('input');cb.type='checkbox';cb.checked=Number(f.value)>0;cb.setAttribute('aria-label',label);cb.onchange=()=>write(cb.checked?1:0);sw.append(cb,el('span'));ctrl.append(sw);}
+    else if(unit==='select'){const sel=el('select');for(const[v,t]of choices){const o=el('option',t);o.value=v;sel.append(o);}sel.value=String(Number(f.value)>0?1:0);sel.setAttribute('aria-label',label);sel.onchange=()=>write(Number(sel.value));ctrl.append(sel);}
+    else{const inp=el('input');inp.type='number';inp.step='any';inp.min='0';inp.value=f.value;inp.setAttribute('aria-label',label);
+      inp.oninput=()=>{const n=Number(inp.value);if(inp.value!==''&&Number.isFinite(n)&&n>=0){inp.classList.remove('bad');write(n);}else inp.classList.add('bad');};
+      ctrl.append(inp);if(unit)ctrl.append(el('span',unit,'unit'));}
+    row.append(text,ctrl);return row;
+  }
+  function settings(){
+    const wrap=el('div',null,'settings-page'),grid=el('div',null,'settings-grid'),known=new Set();
+    for(const[title,note,items]of SETTING_GROUPS){
+      const c=card(title,note||null);for(const[key,label,unit,help,choices]of items){const f=config.settings.find(x=>x.key===key);if(!f)continue;known.add(key);c.append(settingRow(f,label,unit,help,choices));}
+      grid.append(c);
+    }
+    const rest=config.settings.filter(f=>!known.has(f.key));
+    if(rest.length){const c=card('Khác');for(const f of rest)c.append(settingRow(f,f.label,''));grid.append(c);}
+    const backup=card('Sao lưu cấu hình','HP LINK 3 có bộ dữ liệu riêng, không dùng chung với các bản HP LINK cũ. Xuất ra file để mang sang máy khác; .data của OneClick ở mục Khác → Tích hợp OneClick.');
+    const b=el('div',null,'buttons');b.append(button('Xuất cấu hình',()=>$('export').click()),button('Nhập cấu hình',()=>$('import').click()),button('Khôi phục thông số tham khảo',()=>{if(!confirm('Khôi phục toàn bộ cấu hình thiết kế?'))return;config=copy(window.HPLinkCatalog);selected=config.templates[0].id;persist();render();},'danger'));backup.append(b);grid.append(backup);
+    const bar=el('div',null,'action-bar');bar.append(el('span','Thay đổi được lưu ngay. Bấm Áp dụng để tính lại liên kết đã có theo ngưỡng mới.','muted'),button('Áp dụng vào model',()=>{persist();if(window.sketchup?.hp_link_refresh_settings)window.sketchup.hp_link_refresh_settings(JSON.stringify(config));else toast('Mở trong SketchUp để cập nhật theo các ngưỡng mới.');},'primary'));
+    wrap.append(grid,bar);return wrap;
+  }
   function navigate(next){if(pages.some(p=>p[0]===next)){const changed=page!==next;page=next;render();if(changed)window.scrollTo(0,0);if(changed&&next==='recovery'&&window.sketchup?.hp_link_relations)window.sketchup.hp_link_relations();}}
-  function render(){const entry=pages.find(x=>x[0]===page);document.body.classList.toggle('workflow-mode',['auto','manual'].includes(page));document.body.classList.toggle('settings-mode',['library','other'].includes(page));$('heading').textContent=entry[3];$('eyebrow').textContent='HP LINK / '+entry[2];$('nav').replaceChildren();$('workspacebar').replaceChildren();for(const [id,label]of pages)$('workspacebar').append(button(label,()=>navigate(id),page===id?'active':''));$('content').replaceChildren(({auto:workflowUI.autoPage,manual:workflowUI.manualPage,quick,library,other,recovery,rules,checks,oneclick,settings})[page]());if(window.sketchup?.hp_link_page)window.sketchup.hp_link_page(page);}
+  const NAV_MAIN=[['auto','Tự động'],['manual','Thủ công'],['library','Mẫu liên kết'],['rules','Quy luật'],['settings','Cài đặt']];
+  const NAV_MORE=[['recovery','Khôi phục liên kết'],['checks','Kiểm tra & khảo sát'],['oneclick','Tích hợp OneClick'],['quick','Mô phỏng khoảng cách']];
+  function renderNav(){
+    const bar=$('workspacebar');bar.replaceChildren();
+    for(const[id,label]of NAV_MAIN){const on=page===id||(id==='library'&&page==='other');const b=button(label,()=>navigate(id),'tab'+(on?' active':''));if(on)b.setAttribute('aria-current','page');bar.append(b);}
+    const more=el('div',null,'more'),inMore=NAV_MORE.find(x=>x[0]===page);
+    const toggle=button('Khác ▾',()=>more.classList.toggle('open'),'tab'+(inMore?' active':''));if(inMore)toggle.title=inMore[1];toggle.setAttribute('aria-haspopup','menu');
+    const menu=el('div',null,'more-menu');menu.setAttribute('role','menu');
+    for(const[id,label]of NAV_MORE){const b=button(label,()=>{more.classList.remove('open');navigate(id);},page===id?'active':'');b.setAttribute('role','menuitem');menu.append(b);}
+    more.append(toggle,menu);bar.append(more,el('span',null,'save-state'));
+    const crumb=$('crumb');if(crumb)crumb.textContent=inMore?'Khác › '+inMore[1]:'';
+  }
+  document.addEventListener('click',e=>{if(!e.target.closest('.more'))document.querySelectorAll('.more.open').forEach(m=>m.classList.remove('open'));});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.more.open').forEach(m=>m.classList.remove('open'));});
+  function render(){const entry=pages.find(x=>x[0]===page);document.body.classList.toggle('workflow-mode',['auto','manual'].includes(page));document.body.classList.toggle('settings-mode',['library','other'].includes(page));$('heading').textContent=entry[3];$('eyebrow').textContent='HP LINK / '+entry[2];$('nav').replaceChildren();$('workspacebar').replaceChildren();renderNav();$('content').replaceChildren(({auto:workflowUI.autoPage,manual:workflowUI.manualPage,quick,library,other,recovery,rules,checks,oneclick,settings})[page]());if(window.sketchup?.hp_link_page)window.sketchup.hp_link_page(page);}
   const workflowUI=window.HPLinkWorkflows.create({el,card,field,button,toast,persist,navigate,getConfig:()=>config,setSelected:id=>{selected=id;},openTemplate:id=>{selected=id;navigate(window.HPLinkSettings.isOther(config.templates.find(t=>t.id===id))?'other':'library');}});
   const settingsUI=window.HPLinkSettings.create({el,card,field,button,persist,toast,navigate,getConfig:()=>config,getSelected:()=>selected,setSelected:id=>{selected=id;},uuid,copy,supported:t=>workflowUI.supported(t),selectManual:id=>workflowUI.selectTemplate(id)});
   window.HPLinkNavigate=navigate;
   window.HPLinkSelection=info=>workflowUI.selectionChanged(info);
   window.HPLinkWorkflowResult=result=>workflowUI.handleResult(result);
   window.HPLinkBoot=info=>{if(info.config){try{config=validConfig(info.config);}catch(e){toast('Cấu hình đã lưu không hợp lệ; dùng cấu hình hiện tại.');}}workflowUI.selectionChanged(info.selection);navigate(info.page||'auto');persist();};
-  window.HPLinkRelations=rows=>{relations=rows;const errors=rows.filter(r=>!['ok','suppressed'].includes(r.status));const suppressed=rows.filter(r=>r.status==='suppressed').length;$('linkstatus').textContent=errors.length?errors.length+' liên kết cần khôi phục. Mở Khôi phục liên kết để xem.':rows.length?rows.length+' liên kết · '+rows.filter(r=>r.anchored).length+' đã lưu dấu khôi phục'+(suppressed?' · '+suppressed+' tạm ngưng theo cài đặt':'')+'.':'';$('linkstatus').className=errors.length?'link-status error':'link-status';if(page==='recovery')render();};
+  window.HPLinkRelations=rows=>{relations=rows;const errors=rows.filter(r=>!['ok','suppressed'].includes(r.status));const suppressed=rows.filter(r=>r.status==='suppressed').length;$('linkstatus').textContent=errors.length?errors.length+' liên kết cần khôi phục. Mở Khôi phục liên kết để xem.':rows.length?rows.length+' liên kết · '+rows.filter(r=>r.anchored).length+' đã lưu dấu khôi phục'+(suppressed?' · '+suppressed+' tạm ngưng theo cài đặt':'')+'.':'';$('linkstatus').className=errors.length?'link-status error':'link-status';$('linkstatus').onclick=errors.length?()=>navigate('recovery'):null;if(errors.length)$('linkstatus').textContent=errors.length+' liên kết cần khôi phục — bấm để xem.';if(page==='recovery')render();};
   window.HPLinkNativeResult=(text)=>{nativeReport=text;toast(text);};
   window.HPLinkAuditDone=(summary)=>{nativeReport=summary;page='checks';render();};
   render();

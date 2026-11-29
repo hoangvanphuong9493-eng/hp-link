@@ -13,7 +13,7 @@ module HPLink3
   # Whole projects (many cabinets) live in one model.
   MAX_RELATIONS=20_000
   MAX_PANELS=1500
-  VERSION = '3.34.0'.freeze
+  VERSION = '3.35.0'.freeze
   # A board has at least 5 faces: a triangle (stair gusset, corner piece) has 2 + 3.
   MIN_BOARD_FACES = 5
   # Smallest side of a part (mm): a 25 mm slat is a part (it was 30, so lam were left out).
@@ -850,18 +850,17 @@ module HPLink3
     rescue StandardError => e
       if @dialog && @dialog.visible?;result('Lỗi: '+e.message);else UI.messagebox('HP LINK: '+e.message);end
     end
-    def resize_page(page)
-      return unless @dialog
-      compact=%w[auto manual].include?(page)
-      @dialog.set_size(compact ? 520 : 1250,compact ? 760 : 830)
-    end
+    # The window keeps the size and place the user gave it (preferences_key remembers them):
+    # every page lays itself out for the width it has, so switching pages no longer makes
+    # the window jump between 520 and 1250 px.
+    def resize_page(_page);end
     def show(page='auto')
       attach(Sketchup.active_model)
       @desired_page=page
       if @dialog && @dialog.visible?
         resize_page(page);@dialog.execute_script("window.HPLinkNavigate(#{JSON.generate(page)})");@dialog.bring_to_front;selection_changed;return
       end
-      @dialog=UI::HtmlDialog.new(dialog_title:'HP LINK 3 — liên kết gỗ',preferences_key:'HP_LINK3_DIALOG',scrollable:true,resizable:true,width:520,height:760,style:UI::HtmlDialog::STYLE_DIALOG)
+      @dialog=UI::HtmlDialog.new(dialog_title:'HP LINK 3 — liên kết gỗ',preferences_key:'HP_LINK3_DIALOG',scrollable:true,resizable:true,width:560,height:800,min_width:440,min_height:420,style:UI::HtmlDialog::STYLE_DIALOG)
       @dialog.set_file(File.join(__dir__,'ui','index.html'))
       @dialog.add_action_callback('hp_link_ready') do |_,*|
         safe_call do
