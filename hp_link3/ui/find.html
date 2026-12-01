@@ -11,6 +11,10 @@ p{margin:6px 0 4px;color:var(--text)}input[type=text]{width:100%;padding:6px 8px
 .row{display:flex;gap:6px;margin-top:8px}button{flex:1;padding:7px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--text);font:inherit;cursor:pointer}
 button.primary{border-color:var(--blue);color:var(--blue)}button:hover{background:#eef3ff}
 #out{font-size:12px;color:var(--muted);min-height:16px;margin-top:6px;word-break:break-word}#out.bad{color:#c2410c}
+#list{margin-top:6px;max-height:calc(100vh - 230px);overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}#list:empty{display:none}
+#list button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:6px 9px;font-size:12px}
+#list button:last-child{border-bottom:0}#list button small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:45%}
+#list button.on{background:#e8efff;color:var(--blue)}
 </style></head><body>
 <div class="box">
 <label class="ck"><input type="checkbox" id="byId" checked> Tìm theo ID</label>
@@ -21,19 +25,27 @@ button.primary{border-color:var(--blue);color:var(--blue)}button:hover{backgroun
 <input type="text" id="text" placeholder="vd: 82, 85, 101" autofocus>
 <div class="row"><button class="primary" id="run">Thực hiện</button><button id="all">Hiện lại tất cả</button></div>
 <div id="out"></div>
+<div id="list" role="listbox" aria-label="Chi tiết tìm được"></div>
 <script>
 const $=id=>document.getElementById(id);
 try{const s=JSON.parse(localStorage.getItem('hp_link3_find')||'{}');if('byId' in s)$('byId').checked=s.byId;if('byName' in s)$('byName').checked=s.byName;if('keep' in s)$('keep').checked=s.keep;if(s.text)$('text').value=s.text;}catch(e){}
 function save(){try{localStorage.setItem('hp_link3_find',JSON.stringify({byId:$('byId').checked,byName:$('byName').checked,keep:$('keep').checked,text:$('text').value}));}catch(e){}}
 function call(name,arg){if(window.sketchup&&window.sketchup[name])window.sketchup[name](arg);else show({error:'Chạy trong SketchUp sau khi cài HP LINK 3.'});}
-function run(){save();call('hp3_find',JSON.stringify({by_id:$('byId').checked,by_name:$('byName').checked,keep:$('keep').checked,text:$('text').value}));}
-function show(r){const o=$('out');o.className='';
+function run(){if(busy)return;busy=true;$('run').disabled=true;$('out').className='';$('out').textContent='Đang tìm…';save();call('hp3_find',JSON.stringify({by_id:$('byId').checked,by_name:$('byName').checked,keep:$('keep').checked,text:$('text').value}));}
+let busy=false;
+function show(r){const o=$('out'),l=$('list');o.className='';busy=false;$('run').disabled=false;l.replaceChildren();
   if(r.error){o.className='bad';o.textContent=r.error;return;}
   if('restored' in r){o.textContent='Đã hiện lại tất cả'+(r.restored?' ('+r.restored+' đối tượng).':'.');return;}
   if(!r.count){o.className='bad';o.textContent='Không tìm thấy: '+(r.missing||[]).join(', ');return;}
-  o.textContent='Đang hiện '+r.count+' chi tiết: '+r.names.join(' · ')+(r.missing&&r.missing.length?' — không thấy: '+r.missing.join(', '):'');
-  if(r.missing&&r.missing.length)o.className='bad';}
+  o.textContent='Đang hiện và đã chọn '+r.count+' chi tiết. Bấm một dòng để chọn riêng tấm đó.'+(r.missing&&r.missing.length?' Không thấy: '+r.missing.join(', '):'');
+  if(r.missing&&r.missing.length)o.className='bad';
+  for(const it of (r.items||[])){const b=document.createElement('button');b.type='button';b.setAttribute('role','option');
+    const n=document.createElement('span');n.textContent=it.name;const g=document.createElement('small');g.textContent=it.group||'';b.append(n,g);
+    b.onclick=()=>{l.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');call('hp3_find_pick',String(it.i));};l.append(b);}
+  if(r.count>(r.items||[]).length){const m=document.createElement('div');m.style.cssText='padding:6px 9px;font-size:11px;color:var(--muted)';m.textContent='… và '+(r.count-r.items.length)+' chi tiết nữa';l.append(m);}
+}
 window.HP3Found=show;
+window.HP3Picked=r=>{const o=$('out');if(r.error){o.className='bad';o.textContent=r.error;}else{o.className='';o.textContent='Đã chọn '+r.name+'.';}};
 $('run').onclick=run;$('all').onclick=()=>call('hp3_find_restore','');
 $('text').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
 $('keep').onchange=()=>{save();call('hp3_find_keep',$('keep').checked);};

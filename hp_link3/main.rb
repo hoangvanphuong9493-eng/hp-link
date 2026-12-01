@@ -13,18 +13,18 @@ module HPLink3
   # Whole projects (many cabinets) live in one model.
   MAX_RELATIONS=20_000
   MAX_PANELS=1500
-  VERSION = '3.35.0'.freeze
+  VERSION = '3.36.0'.freeze
   # A board has at least 5 faces: a triangle (stair gusset, corner piece) has 2 + 3.
   MIN_BOARD_FACES = 5
   # Smallest side of a part (mm): a 25 mm slat is a part (it was 30, so lam were left out).
   MIN_PART_SIDE = 10
   class Watcher < Sketchup::ModelObserver
     def onTransactionStart(model); HPLink3.transaction_state(model,true); end
-    def onTransactionCommit(model); HPLink3.transaction_state(model,false);HPLink3.schedule(model); end
+    def onTransactionCommit(model); HPLink3.transaction_state(model,false);HPLink3.find_stale!(model);HPLink3.schedule(model); end
     def onTransactionAbort(model); HPLink3.transaction_state(model,false);HPLink3.schedule(model); end
     def onTransactionEmpty(model); HPLink3.transaction_state(model,false);HPLink3.schedule(model); end
-    def onTransactionUndo(model); HPLink3.undo_changed(model); end
-    def onTransactionRedo(model); HPLink3.undo_changed(model); end
+    def onTransactionUndo(model); HPLink3.find_stale!(model);HPLink3.undo_changed(model); end
+    def onTransactionRedo(model); HPLink3.find_stale!(model);HPLink3.undo_changed(model); end
   end
   class EntityWatcher < Sketchup::EntitiesObserver
     def initialize(model);@model=model;end

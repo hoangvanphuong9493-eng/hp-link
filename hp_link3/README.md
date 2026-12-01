@@ -1,3 +1,13 @@
+# HP LINK 3.36.0 — Tìm theo ID nhanh, chọn đúng tấm mang ID
+
+- **Tìm theo ID không còn lag**: trước đây mỗi lần tìm phải duyệt lại cả model, kể cả bên trong từng tấm. Bước "hiện lại phần đã ẩn" còn quét mọi cạnh, mặt của mọi tấm (mỗi lỗ khoan tròn 96 nét). Nay:
+  - HP LINK dựng chỉ mục ID một lần, giữ lại tới khi model thay đổi, và không đi vào bên trong tấm.
+  - HP LINK nhớ những gì đã ẩn để hiện lại ngay.
+  - Model thử 804 tấm, khoảng 916.000 nét lỗ khoan: lần đầu 1,5 s → 0,28 s, các lần sau 0,5 s → 2 ms.
+- **ID thật của tấm**: tìm theo ID mà Đặt tên nhóm gán cho tấm, tức số in trên tem. Số trong ngoặc ở tên do OneClick tự ghi (tủ chưa Đặt tên nhóm) chỉ dùng khi không tấm nào mang ID HP LINK đó, nên không còn lẫn tấm khác trùng số.
+- **Chọn đúng tấm**: HP LINK mở vào nhóm chứa tấm và chọn chính tấm, không chọn cả cụm tủ ngoài cùng. Tìm nhiều ID thì mở nhóm chung của chúng và chọn tất cả.
+- **Danh sách kết quả** trong cửa sổ Tìm, mỗi dòng có ID, tên tấm và nhóm. Bấm một dòng để chọn riêng tấm đó và phóng tới.
+
 # HP LINK 3.35.0 — giao diện gọn, dùng mượt hơn
 
 - **Thanh chọn trang**: 5 thẻ trên một hàng (Tự động · Thủ công · Mẫu liên kết · Quy luật · Cài đặt). Các trang ít dùng nằm trong **Khác ▾** (Khôi phục liên kết, Kiểm tra & khảo sát, Tích hợp OneClick, Mô phỏng khoảng cách). Thanh này luôn nằm ở đầu cửa sổ khi cuộn. Trước đây là 10 nút xếp 3 hàng.

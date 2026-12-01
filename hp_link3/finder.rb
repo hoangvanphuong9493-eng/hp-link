@@ -8,7 +8,7 @@ module HPLink3
   class << self
     def find_command
       if @find_dialog && @find_dialog.visible? then @find_dialog.bring_to_front;return;end
-      @find_dialog=UI::HtmlDialog.new(dialog_title:'HP LINK 3 — Tìm theo ID',preferences_key:'HP_LINK3_FIND',scrollable:false,resizable:true,width:330,height:300,style:UI::HtmlDialog::STYLE_UTILITY)
+      @find_dialog=UI::HtmlDialog.new(dialog_title:'HP LINK 3 — Tìm theo ID',preferences_key:'HP_LINK3_FIND',scrollable:false,resizable:true,width:340,height:420,style:UI::HtmlDialog::STYLE_UTILITY)
       @find_dialog.set_file(File.join(__dir__,'ui','find.html'))
       @find_dialog.add_action_callback('hp3_find') do |_,json|
         begin
@@ -23,6 +23,14 @@ module HPLink3
         begin;n=restore_found(Sketchup.active_model);@find_dialog.execute_script("window.HP3Found(#{JSON.generate({'restored'=>n})})");rescue StandardError => e;UI.messagebox('HP LINK 3: '+e.message);end
       end
       @find_dialog.add_action_callback('hp3_find_keep') { |_,value| @find_keep=(value==true || value=='true') }
+      @find_dialog.add_action_callback('hp3_find_pick') do |_,index|
+        begin
+          name=pick_found(Sketchup.active_model,index)
+          @find_dialog.execute_script("window.HP3Picked(#{JSON.generate({'name'=>name})})")
+        rescue StandardError => e
+          @find_dialog.execute_script("window.HP3Picked(#{JSON.generate({'error'=>e.message})})")
+        end
+      end
       @find_dialog.set_on_closed { (restore_found(Sketchup.active_model) rescue nil) unless @find_keep }
       @find_dialog.show
     end
@@ -32,25 +40,45 @@ module HPLink3
     def part_name(e);e.name.to_s.empty? ? e.definition.name.to_s : e.name.to_s;end
     # ID of a part: the number in brackets at the head of its name (OneClick), else nil.
     def part_id(e);(m=part_name(e).match(/\[\s*([^\]]+?)\s*\]/)) ? m[1] : nil;end
-    def part_matches?(e,ids,names)
-      id=part_id(e)
-      return true if id && ids.include?(plain(id))
-      sheet=(oneclick_attribute(e,'sheet_id') rescue nil);return true if sheet && ids.include?(plain(sheet))
-      text=plain(part_name(e))
-      names.any? { |n| text.include?(n) }
-    end
-    # Paths of the matching parts (the outermost match on each branch).
-    def find_paths(model,ids,names)
-      found=[];queue=model.entities.select { |e| instance?(e) }.map { |e| [[e],0] }
+    # Every part of the model once, for Tìm theo ID: [path, HP LINK ID (Đặt tên nhóm),
+    # ID in brackets in the name (OneClick's own number), OneClick sheet id, name]. The walk
+    # stops at a part (its children are HP LINK contours and tags) and skips HP LINK
+    # groups. Kept until the model changes (any operation but Tìm's own hide / show).
+    def find_index(model)
+      memo=@find_index
+      return memo[1] if memo && memo[0]==model.object_id && memo[1].all? { |item| item[0].last.valid? }
+      items=[];queue=model.entities.select { |e| instance?(e) }.map { |e| [e] }
       until queue.empty?
-        path,depth=queue.shift;node=path.last
-        next if depth>20 || node.get_attribute(DICT,'generated',false) || label_node?(node)
-        if part_matches?(node,ids,names) then found << path
-        else entities(node).each { |c| queue << [path+[c],depth+1] if instance?(c) }
+        path=queue.shift;node=path.last
+        next if path.length>21 || node.get_attribute(DICT,'generated',false) || label_node?(node) || label_set?(node)
+        own=node.get_attribute(DICT,'part_id');bracket=part_id(node)
+        sheet=(oneclick_attribute(node,'sheet_id') rescue nil)
+        items << [path,own.nil? ? nil : plain(own.to_s),bracket && plain(bracket),sheet && plain(sheet),part_name(node)]
+        next if own || bracket # a part: nothing to find inside it
+        entities(node).each { |c| queue << path+[c] if instance?(c) }
+      end
+      @find_index=[model.object_id,items];items
+    end
+    # Any change to the model (other than Tìm's own hide / show) makes the index old.
+    def find_stale!(_model=nil);@find_index=nil unless @find_busy;end
+    # Paths of the matching parts. An ID given by Đặt tên nhóm (the ID on the tag) wins: the
+    # same number in brackets in a part name that HP LINK did not number (OneClick's own
+    # numbering in another cabinet) is not taken while a part carries it as its HP LINK ID.
+    def find_paths(model,ids,names)
+      index=find_index(model);found=[]
+      ids.each do |t|
+        own=index.select { |item| item[1]==t }
+        found.concat((own.empty? ? index.select { |item| item[1].nil? && (item[2]==t || item[3]==t) } : own).map(&:first))
+      end
+      unless names.empty?
+        index.each do |item|
+          next if found.any? { |f| f.length<item[0].length && item[0].first(f.length)==f }
+          found << item[0] if names.any? { |n| (item[5] ||= plain(item[4])).include?(n) }
         end
       end
-      found
+      found.uniq
     end
+    def find_scope_key(path);path.map(&:persistent_id).join('/');end
     def find_parts(model,options)
       tokens=options['text'].to_s.split(/[,;]/).map { |t| plain(t.delete('[]')) }.reject(&:empty?)
       by_id=options['by_id']!=false;by_name=options['by_name']==true
@@ -58,20 +86,22 @@ module HPLink3
       return {'restored'=>restore_found(model)} if tokens.empty?
       paths=find_paths(model,by_id ? tokens : [],by_name ? tokens : [])
       return {'count'=>0,'missing'=>tokens} if paths.empty?
-      @busy=true;started=false
+      @busy=true;@find_busy=true;started=false
       begin
         model.start_operation('HP LINK 3: tìm theo ID',true);started=true
         unhide_marked(model)
         keep={};paths.each { |p| p.each { |e| keep[e]=true } }
+        hidden=[];scopes=['']
         hide=lambda do |collection|
           collection.each do |e|
             next unless e.respond_to?(:hidden?) && !keep[e] && !e.hidden?
-            e.hidden=true;e.set_attribute(DICT,'find_hidden',true)
+            e.hidden=true;e.set_attribute(DICT,'find_hidden',true);hidden << e
           end
         end
         hide.call(model.entities)
         # Along each found path, the other objects of every level it passes through.
-        paths.flat_map { |p| p[0..-2] }.uniq.each { |node| hide.call(entities(node)) }
+        levels=paths.flat_map { |p| (1...p.length).map { |n| p.first(n) } }.uniq
+        levels.each { |level| hide.call(entities(level.last));scopes << find_scope_key(level) }
         # Tags (HP LINK 3 — Tem) next to the found parts stay, with only their own tags.
         found_keys=paths.map { |p| p.map(&:persistent_id).join('/') }
         ([model.entities]+paths.flat_map { |p| p[0..-2] }.uniq.map { |n| entities(n) }).each do |collection|
@@ -80,38 +110,99 @@ module HPLink3
             if set.get_attribute(DICT,'find_hidden',false) then set.hidden=false;set.delete_attribute(DICT,'find_hidden') end
             set.entities.each do |t|
               next if found_keys.include?(t.get_attribute(DICT,'board').to_s) || t.hidden?
-              t.hidden=true;t.set_attribute(DICT,'find_hidden',true)
+              t.hidden=true;t.set_attribute(DICT,'find_hidden',true);hidden << t
             end
           end
         end
+        model.set_attribute(DICT,'find_scopes',JSON.generate(scopes.uniq))
         model.commit_operation;started=false
       rescue StandardError
         model.abort_operation if started;raise
       ensure
-        @busy=false
+        @busy=false;@find_busy=false
       end
-      model.selection.clear;model.selection.add(paths.map(&:first).uniq) rescue nil
-      (model.active_view.zoom(paths.map(&:first).uniq) rescue nil) if model.respond_to?(:active_view)
-      hits=paths.map { |p| part_id(p.last) }.compact.map { |id| plain(id) }
+      @find_hidden=[model.object_id,hidden]
+      select_found(model,paths)
+      index=find_index(model).to_h { |item| [item[0],item] }
+      hits=paths.flat_map { |p| (item=index[p]) ? [item[1],item[2],item[3]] : [] }.compact
       names=paths.map { |p| plain(part_name(p.last)) }
+      @find_found=paths
       {'count'=>paths.length,'names'=>paths.first(20).map { |p| part_name(p.last) },
+       'items'=>paths.first(200).each_with_index.map { |p,i| {'i'=>i,'name'=>part_name(p.last),'group'=>find_group_name(p)} },
        'missing'=>tokens.reject { |t| hits.include?(t) || (by_name && names.any? { |n| n.include?(t) }) }}
     end
-    # Shows what Tìm theo ID hid (only that). Returns how many objects came back.
+    # The cabinet a found part is in (its group name from Đặt tên nhóm, else the frame name).
+    def find_group_name(path)
+      own=path.last.get_attribute(DICT,'group_name');return own.to_s if own && !own.to_s.empty?
+      frame=path[0..-2].reverse.find { |e| fuji_frame?(e) } || path[-2]
+      frame ? part_name(frame) : ''
+    end
+    # The found parts themselves are selected (not the cabinet holding them): the view opens
+    # the group they share and selects them there.
+    def select_found(model,paths)
+      return if paths.empty?
+      parents=paths.map { |p| p[0..-2] }
+      common=parents.inject { |a,b| n=0;n+=1 while n<a.length && n<b.length && a[n].equal?(b[n]);a.first(n) }
+      begin
+        model.active_path=(common.empty? ? nil : common) if model.respond_to?(:active_path=)
+      rescue StandardError
+        common=[]
+        (model.active_path=nil) rescue nil
+      end
+      picked=paths.map { |p| p[common.length] }.uniq
+      model.selection.clear;model.selection.add(picked)
+      (model.active_view.zoom(model.selection) rescue nil) if model.respond_to?(:active_view)
+    rescue StandardError
+      nil
+    end
+    # One part of the last result, chosen in the list: open its group, select it, zoom.
+    def pick_found(model,index)
+      path=(@find_found || [])[index.to_i]
+      raise ArgumentError, 'Kết quả đã cũ: bấm Thực hiện lại.' unless path && path.all?(&:valid?)
+      select_found(model,[path])
+      part_name(path.last)
+    end
+    # Shows what Tìm theo ID hid (only that). Returns how many objects came back. The
+    # objects hidden by the last search are known; a model reopened since is searched only
+    # in the places Tìm hid things (find_scopes), never inside every board.
     def unhide_marked(model)
-      count=0;seen={};queue=model.entities.to_a
-      until queue.empty?
-        e=queue.shift
-        if e.respond_to?(:get_attribute) && e.get_attribute(DICT,'find_hidden',false)
-          e.hidden=false;e.delete_attribute(DICT,'find_hidden');count+=1
+      count=0
+      show=lambda { |e| if e.valid? && e.get_attribute(DICT,'find_hidden',false) then e.hidden=false;e.delete_attribute(DICT,'find_hidden');count+=1 end }
+      memo=@find_hidden
+      if memo && memo[0]==model.object_id
+        memo[1].each { |e| show.call(e) };@find_hidden=nil
+      end
+      scopes=(JSON.parse(model.get_attribute(DICT,'find_scopes','null')) rescue nil)
+      if scopes.is_a?(Array)
+        scopes.each do |key|
+          collection=if key.to_s.empty? then model.entities
+                     else (path=(resolve(model,key.split('/').map(&:to_i)) rescue nil)) && entities(path.last)
+                     end
+          next unless collection
+          collection.each do |e|
+            show.call(e) if e.respond_to?(:hidden?) && e.hidden?
+            # Tags of the found parts sit in a tag group of that level.
+            entities(e).each { |t| show.call(t) if t.respond_to?(:hidden?) && t.hidden? } if label_set?(e)
+          end
         end
-        next unless instance?(e) && !seen[e.definition]
-        seen[e.definition]=true;queue.concat(entities(e).to_a)
+        model.delete_attribute(DICT,'find_scopes')
+      elsif !memo
+        # Files from before 3.36: groups, components and top-level geometry hidden by Tìm,
+        # without opening the boards.
+        model.entities.each { |e| show.call(e) if e.respond_to?(:hidden?) && e.hidden? }
+        seen={};queue=model.entities.select { |e| instance?(e) }
+        until queue.empty?
+          e=queue.shift
+          show.call(e) if e.hidden?
+          next if seen[e.definition] || e.get_attribute(DICT,'part_id') || part_id(e)
+          seen[e.definition]=true
+          entities(e).each { |c| instance?(c) ? queue << c : (show.call(c) if label_set?(e) && c.respond_to?(:hidden?)) }
+        end
       end
       count
     end
     def restore_found(model)
-      @busy=true;started=false
+      @busy=true;@find_busy=true;started=false
       begin
         model.start_operation('HP LINK 3: hiện lại tất cả',true);started=true
         count=unhide_marked(model)
@@ -120,7 +211,7 @@ module HPLink3
       rescue StandardError
         model.abort_operation if started;raise
       ensure
-        @busy=false
+        @busy=false;@find_busy=false
       end
     end
   end
