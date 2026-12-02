@@ -53,6 +53,12 @@ module Geom
     def self.axes(o,x,y,z)
       t=new;[x,y,z].each_with_index { |a,c| a.to_a.each_with_index { |v,r| t.m[r][c]=v.to_f } };t.m[0][3],t.m[1][3],t.m[2][3]=o.to_a;t
     end
+    def self.rotation(point,axis,angle)
+      x,y,z=Geom::Vector3d.new(axis.to_a).normalize.to_a;c=Math.cos(angle);s=Math.sin(angle);t=1-c
+      r=[[t*x*x+c,t*x*y-s*z,t*x*z+s*y],[t*x*y+s*z,t*y*y+c,t*y*z-s*x],[t*x*z-s*y,t*y*z+s*x,t*z*z+c]]
+      tr=new;3.times { |i| 3.times { |j| tr.m[i][j]=r[i][j] } }
+      o=point.to_a;moved=(0..2).map { |i| o[i]-(0..2).sum { |k| r[i][k]*o[k] } };tr.m[0][3],tr.m[1][3],tr.m[2][3]=moved;tr
+    end
     def self.scaling(*a);t=new;s=a.length==1 ? [a[0]]*3 : a.last(3);3.times { |i| t.m[i][i]=s[i].to_f };t;end
     def *(o)
       return point(o) if o.is_a?(Point3d) && !o.is_a?(Vector3d)
@@ -273,7 +279,9 @@ module Sketchup
     def build;yield self;end
   end
   class ComponentDefinition < Entity
-    attr_accessor :name,:description
+    attr_accessor :description
+    attr_reader :name
+    def name=(n);@name=n.to_s;end
     attr_reader :entities,:instances
     def initialize(name);@name=name;@entities=Entities.new(self);@instances=[];end
     def bounds;box=Geom::BoundingBox.new;Sketchup.collect_points(@entities).each { |p| box.add(p) };box;end
@@ -347,7 +355,11 @@ module Sketchup
   class Collection
     include Enumerable
     def initialize(klass);@klass=klass;@items={};end
-    def [](n);n.is_a?(Integer) ? @items.values[n] : (@items[n.to_s] ||= (n.to_s=='Layer0' ? @klass.new(n.to_s) : nil));end
+    def [](n)
+      return @items.values[n] if n.is_a?(Integer)
+      @items[n.to_s]=@klass.new(n.to_s) if n.to_s=='Layer0' && !@items[n.to_s]
+      @items[n.to_s]
+    end
     def add(n);@items[n.to_s] ||= @klass.new(n.to_s);end
     def each(&b);@items.values.each(&b);end
     def length;@items.length;end
@@ -360,7 +372,11 @@ module Sketchup
   end
   class Definitions < Collection
     def initialize;super(ComponentDefinition);end
-    def add(n);d=ComponentDefinition.new(n);@items["#{n}##{d.persistent_id}"]=d;d;end
+    # As SketchUp: a name already used gets "#1", "#2" …
+    def add(n)
+      name=n.to_s;k=0;name="#{n}##{k+=1}" while @items.key?(name)
+      d=ComponentDefinition.new(name);@items[name]=d;d
+    end
     def load(*);nil;end
   end
   class Model
