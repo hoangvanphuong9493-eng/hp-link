@@ -33,6 +33,8 @@ module HPLink3
       end
       @find_dialog.set_on_closed { (restore_found(Sketchup.active_model) rescue nil) unless @find_keep }
       @find_dialog.show
+      # The index is built while the user types, so the first search is quick too.
+      UI.start_timer(0.2,false) { (find_index(Sketchup.active_model) rescue nil) }
     end
     def plain(text)
       text.to_s.unicode_normalize(:nfd).gsub(/\p{Mn}/,'').tr('đĐ','dD').downcase.strip
@@ -45,8 +47,8 @@ module HPLink3
     # stops at a part (its children are HP LINK contours and tags) and skips HP LINK
     # groups. Kept until the model changes (any operation but Tìm's own hide / show).
     def find_index(model)
-      memo=@find_index
-      return memo[1] if memo && memo[0]==model.object_id && memo[1].all? { |item| item[0].last.valid? }
+      memo=@find_index;key=[model.object_id,model.entities.object_id]
+      return memo[1] if memo && memo[0]==key && memo[1].all? { |item| item[0].last.valid? }
       items=[];queue=model.entities.select { |e| instance?(e) }.map { |e| [e] }
       until queue.empty?
         path=queue.shift;node=path.last
@@ -57,7 +59,7 @@ module HPLink3
         next if own || bracket # a part: nothing to find inside it
         entities(node).each { |c| queue << path+[c] if instance?(c) }
       end
-      @find_index=[model.object_id,items];items
+      @find_index=[key,items];items
     end
     # Any change to the model (other than Tìm's own hide / show) makes the index old.
     def find_stale!(_model=nil);@find_index=nil unless @find_busy;end
@@ -86,50 +88,70 @@ module HPLink3
       return {'restored'=>restore_found(model)} if tokens.empty?
       paths=find_paths(model,by_id ? tokens : [],by_name ? tokens : [])
       return {'count'=>0,'missing'=>tokens} if paths.empty?
+      # What must be hidden for this search, then only the difference with what the last
+      # search hid is changed: searching again in the same cabinet touches almost nothing.
+      # Nothing is written on the objects themselves (no mark per object): the list is kept
+      # in memory, and once in the model (pids) for a file reopened while things are hidden.
+      found_keys=paths.map { |p| p.map(&:persistent_id).join('/') }
+      before=find_hidden_now(model);ours=before.to_h { |e| [e,true] }
+      keep={};paths.each { |p| p.each { |e| keep[e]=true } }
+      want=[];wanted={}
+      take=lambda { |e| if !wanted[e] && !keep[e] && e.respond_to?(:hidden?) && (ours[e] || !e.hidden?) then wanted[e]=true;want << e end }
+      levels=[model.entities]+paths.flat_map { |p| (1...p.length).map { |n| p.first(n) } }.uniq.map { |level| entities(level.last) }
+      levels.each do |collection|
+        collection.each do |e|
+          # A tag group holding the tags of found parts stays, with only those tags.
+          if label_set?(e) && (tags=entities(e).to_a).any? { |t| found_keys.include?(t.get_attribute(DICT,'board').to_s) }
+            tags.each { |t| take.call(t) unless found_keys.include?(t.get_attribute(DICT,'board').to_s) }
+          else
+            take.call(e)
+          end
+        end
+      end
+      show=before.reject { |e| wanted[e] || !e.valid? };hide=want.reject { |e| ours[e] && e.hidden? }
       @busy=true;@find_busy=true;started=false
       begin
         model.start_operation('HP LINK 3: tìm theo ID',true);started=true
-        unhide_marked(model)
-        keep={};paths.each { |p| p.each { |e| keep[e]=true } }
-        hidden=[];scopes=['']
-        hide=lambda do |collection|
-          collection.each do |e|
-            next unless e.respond_to?(:hidden?) && !keep[e] && !e.hidden?
-            e.hidden=true;e.set_attribute(DICT,'find_hidden',true);hidden << e
-          end
-        end
-        hide.call(model.entities)
-        # Along each found path, the other objects of every level it passes through.
-        levels=paths.flat_map { |p| (1...p.length).map { |n| p.first(n) } }.uniq
-        levels.each { |level| hide.call(entities(level.last));scopes << find_scope_key(level) }
-        # Tags (HP LINK 3 — Tem) next to the found parts stay, with only their own tags.
-        found_keys=paths.map { |p| p.map(&:persistent_id).join('/') }
-        ([model.entities]+paths.flat_map { |p| p[0..-2] }.uniq.map { |n| entities(n) }).each do |collection|
-          collection.select { |e| label_set?(e) }.each do |set|
-            next unless set.entities.any? { |t| found_keys.include?(t.get_attribute(DICT,'board').to_s) }
-            if set.get_attribute(DICT,'find_hidden',false) then set.hidden=false;set.delete_attribute(DICT,'find_hidden') end
-            set.entities.each do |t|
-              next if found_keys.include?(t.get_attribute(DICT,'board').to_s) || t.hidden?
-              t.hidden=true;t.set_attribute(DICT,'find_hidden',true);hidden << t
-            end
-          end
-        end
-        model.set_attribute(DICT,'find_scopes',JSON.generate(scopes.uniq))
+        unhide_marked(model) if model.get_attribute(DICT,'find_scopes') # marks left by 3.36
+        show.each { |e| e.hidden=false }
+        hide.each { |e| e.hidden=true }
+        model.set_attribute(DICT,'find_hidden_pids',JSON.generate(want.map(&:persistent_id)))
         model.commit_operation;started=false
+        @find_hidden=[[model.object_id,model.entities.object_id],want]
+        select_found(model,paths)
       rescue StandardError
         model.abort_operation if started;raise
       ensure
         @busy=false;@find_busy=false
       end
-      @find_hidden=[model.object_id,hidden]
-      select_found(model,paths)
-      index=find_index(model).to_h { |item| [item[0],item] }
-      hits=paths.flat_map { |p| (item=index[p]) ? [item[1],item[2],item[3]] : [] }.compact
+      hits=find_hits(model,paths)
       names=paths.map { |p| plain(part_name(p.last)) }
       @find_found=paths
       {'count'=>paths.length,'names'=>paths.first(20).map { |p| part_name(p.last) },
        'items'=>paths.first(200).each_with_index.map { |p,i| {'i'=>i,'name'=>part_name(p.last),'group'=>find_group_name(p)} },
        'missing'=>tokens.reject { |t| hits.include?(t) || (by_name && names.any? { |n| n.include?(t) }) }}
+    end
+    # IDs / sheet ids of the found parts, from the index.
+    def find_hits(model,paths)
+      want=paths.to_h { |p| [p.last,true] }
+      find_index(model).select { |item| want[item[0].last] }.flat_map { |item| [item[1],item[2],item[3]] }.compact
+    end
+    # What Tìm hides now: the list in memory, else (file reopened) the pids it saved.
+    def find_hidden_now(model)
+      memo=@find_hidden
+      return memo[1].select(&:valid?) if memo && memo[0]==[model.object_id,model.entities.object_id]
+      pids=(JSON.parse(model.get_attribute(DICT,'find_hidden_pids','[]')) rescue [])
+      return [] unless pids.is_a?(Array) && !pids.empty?
+      found=if model.respond_to?(:find_entity_by_persistent_id)
+              Array(model.find_entity_by_persistent_id(pids)).compact
+            else
+              index=pids.to_h { |id| [id,true] };list=[];queue=[model.entities]
+              until queue.empty?
+                queue.shift.each { |e| list << e if index[e.persistent_id];queue << entities(e) if instance?(e) && !e.get_attribute(DICT,'generated',false) }
+              end
+              list
+            end
+      found.select { |e| e.respond_to?(:hidden?) && e.hidden? }
     end
     # The cabinet a found part is in (its group name from Đặt tên nhóm, else the frame name).
     def find_group_name(path)
@@ -168,10 +190,7 @@ module HPLink3
     def unhide_marked(model)
       count=0
       show=lambda { |e| if e.valid? && e.get_attribute(DICT,'find_hidden',false) then e.hidden=false;e.delete_attribute(DICT,'find_hidden');count+=1 end }
-      memo=@find_hidden
-      if memo && memo[0]==model.object_id
-        memo[1].each { |e| show.call(e) };@find_hidden=nil
-      end
+      memo=nil
       scopes=(JSON.parse(model.get_attribute(DICT,'find_scopes','null')) rescue nil)
       if scopes.is_a?(Array)
         scopes.each do |key|
@@ -202,10 +221,16 @@ module HPLink3
       count
     end
     def restore_found(model)
+      hidden=find_hidden_now(model)
       @busy=true;@find_busy=true;started=false
       begin
         model.start_operation('HP LINK 3: hiện lại tất cả',true);started=true
-        count=unhide_marked(model)
+        hidden.each { |e| e.hidden=false }
+        count=hidden.length;@find_hidden=nil
+        model.delete_attribute(DICT,'find_hidden_pids') if model.get_attribute(DICT,'find_hidden_pids')
+        # Marks left by 3.36 and older (find_hidden on each object): only when nothing newer
+        # is known, as those versions did.
+        count+=unhide_marked(model) if count.zero? || model.get_attribute(DICT,'find_scopes')
         count.zero? ? model.abort_operation : model.commit_operation;started=false
         count
       rescue StandardError

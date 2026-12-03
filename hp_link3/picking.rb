@@ -431,7 +431,7 @@ module HPLink3
       foreign=HPLink3.foreign_direct(view,x,y)
       return HPLink3.foreign_info(view.model,foreign,mode(flags)).merge(flip:true) if foreign
       path=HPLink3.station_path(view,x,y,8)
-      if path && HPLink3.output_feature(path.last)['layer_role']=='hinge'
+      if path && %w[hinge hinge_pilot].include?(HPLink3.output_feature(path.last)['layer_role'])
         return HPLink3.hinge_swap_info(view.model,path.last.get_attribute(HPLink3::DICT,'relation_id'))
       end
       if path && HPLink3.output_feature(path.last)['station']

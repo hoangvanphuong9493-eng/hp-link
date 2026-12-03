@@ -1,3 +1,12 @@
+# HP LINK 3.37.0 — lỗ khoan mồi bản lề trên cánh, Tìm theo ID nhẹ hơn nữa
+
+- **Lỗ khoan mồi bản lề trên cánh (như OneClick)**: trong mẫu bản lề (Mẫu liên kết → Bản lề), các ô **L2** (khoảng cách 2 lỗ mồi), **L3** (cách mép cánh) và nhóm **Lỗ khoan mồi trên cánh (D1)** (đường kính, dao, độ sâu, số lượt, kiểu cắt) nay có tác dụng.
+  - Mỗi chén có 2 lỗ D1, cách nhau L2 dọc cạnh cánh (mỗi bên tâm chén L2/2) và cách mép cánh L3; L3 = 0 thì nằm trên đường tâm chén (M).
+  - Lỗ mồi đi cùng chén: xóa vị trí, di chuyển, đổi bên, Cập nhật đều theo chén.
+  - Xuất dạng OneClick: mỗi chén có một đối tượng `hinge31` chứa 2 lỗ, cùng `minifixID` với chén `hinge35`, cấu hình giống hệt OneClick (đọc từ file Untitled.skp).
+  - Mẫu chưa đặt D1 / L2 (bằng 0) thì bản lề giữ nguyên như trước.
+- **Tìm theo ID nhẹ hơn**: mỗi lần tìm chỉ ẩn / hiện phần khác với lần trước. Tìm tiếp trong cùng tủ chỉ đổi 2 đối tượng thay vì hàng trăm. Không còn ghi dấu lên từng đối tượng bị ẩn, chỉ lưu một danh sách trong model. Chỉ mục ID được dựng sẵn ngay khi mở cửa sổ Tìm.
+
 # HP LINK 3.36.0 — Tìm theo ID nhanh, chọn đúng tấm mang ID
 
 - **Tìm theo ID không còn lag**: trước đây mỗi lần tìm phải duyệt lại cả model, kể cả bên trong từng tấm. Bước "hiện lại phần đã ẩn" còn quét mọi cạnh, mặt của mọi tấm (mỗi lỗ khoan tròn 96 nét). Nay:

@@ -204,7 +204,9 @@ module HPLink3
       cross2.call(a,b,c)*cross2.call(a,b,d)<-1.0e-8 && cross2.call(c,d,a)*cross2.call(c,d,b)<-1.0e-8
     end
     def validate_profile_collisions(features)
-      features.reject { |f| f['annotation'] }.combination(2).each do |a,b|
+      # Hinge pilot holes (kind holes) are checked as the round holes they are.
+      list=features.reject { |f| f['annotation'] }.flat_map { |f| f['kind']=='holes' ? f['points'].map { |q| f.merge('kind'=>'circle','center'=>q) } : [f] }
+      list.combination(2).each do |a,b|
         next unless a['owner']==b['owner'] && dot(a['normal'],b['normal']).abs>0.99999
         next if a['kind']=='circle' && b['kind']=='circle'
         if a['kind']=='circle';a,b=b,a;end

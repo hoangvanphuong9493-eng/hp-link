@@ -68,6 +68,7 @@ class FindTest < Minitest::Test
   end
   def test_fast_on_a_big_project
     model_with_two_cabinets(contours: 12,extra: 40)
+    HPLink3.instance_variable_set(:@find_index,nil);HPLink3.instance_variable_set(:@find_hidden,nil)
     t=Process.clock_gettime(Process::CLOCK_MONOTONIC)
     HPLink3.find_parts(@model,{'text'=>'45'});first=Process.clock_gettime(Process::CLOCK_MONOTONIC)-t
     t=Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -75,4 +76,22 @@ class FindTest < Minitest::Test
     puts format("\n  Tìm lần đầu %.0f ms, 5 lần sau %.0f ms (804 tấm, ~916.000 nét lỗ khoan)",first*1000,next5*1000)
     assert_operator next5,:<,first*5,'later searches reuse the index'
   end
+  # Each hide / show is a change SketchUp records and redraws: a second search in the same
+  # cabinet changes only what differs, and nothing is written on the objects.
+  def test_second_search_changes_little
+    model_with_two_cabinets(extra: 40)
+    HPLink3.instance_variable_set(:@find_hidden,nil)
+    flips=0;Sketchup::Drawingelement.class_eval { alias_method :__hide_set,:hidden= unless method_defined?(:__hide_set) }
+    Sketchup::Drawingelement.send(:define_method,:hidden=) { |v| flips+=1;__hide_set(v) }
+    HPLink3.find_parts(@model,{'text'=>'1000'});first=flips
+    HPLink3.find_parts(@model,{'text'=>'1001'});second=flips-first
+    marks=0;walk { |g| marks+=1 if g.get_attribute(HPLink3::DICT,'find_hidden') }
+    puts format("\n  Ẩn/hiện: lần đầu %d đối tượng, lần sau (cùng tủ) %d",first,second)
+    assert_operator second,:<=,4,'same cabinet: two boards swap, nothing else'
+    assert_equal 0,marks,'no mark written on each object'
+    HPLink3.restore_found(@model);refute @model.entities.any?(&:hidden?)
+  ensure
+    Sketchup::Drawingelement.send(:define_method,:hidden=) { |v| __hide_set(v) }
+  end
+  def walk(ents=@model.entities,&b);ents.each { |e| next unless e.is_a?(Sketchup::Group);yield e;walk(e.entities,&b) };end
 end

@@ -271,6 +271,27 @@ module HPLink3
       offsets=avoid_shelves(offsets,c,peers,p['hinge_avoidance_clearance'],ends,diameter,p['hinge_shelf_shift'])
       nd=a[:normal];face=C.dot(a[:center],nd)+c[:inner]*a[:thickness]/2
       lateral=c[:edge]-c[:edge_sign]*inset;features=[]
+      # Pilot holes of the hinge on the door, as OneClick (D1, L2, L3): two holes D1 for the
+      # hinge screws, L2 apart along the edge (L2/2 each side of the cup), L3 from the door
+      # edge (M when L3 is 0). Only when the template sets D1 and L2: a hinge without them
+      # stays as it was. They belong to the cup's position (deleted / moved with it).
+      pilot_d=val.call('holeD1.diameter',0);pitch=val.call('distance_l2',0)
+      pilots=nil
+      if pilot_d>0 && pitch>0
+        pilot_depth=val.call('holeD1.cutDepth',2);from_edge=val.call('distance_l3',0);from_edge=inset if from_edge<=0
+        raise ArgumentError, 'Bản lề: lỗ mồi D1 phải sâu hơn 0 và không xuyên cánh' unless pilot_depth>0 && pilot_depth<a[:thickness]
+        raise ArgumentError, 'Bản lề: L2 (khoảng cách lỗ mồi) phải lớn hơn chén D' unless pitch>diameter/2.0+pilot_d
+        across=c[:edge]-c[:edge_sign]*from_edge
+        pilot_axis=c[:seam];pilot_axis=C.mul(pilot_axis,-1) if pilot_axis.each_with_index.max_by { |v,_| v.abs }.first<0
+        pilots=lambda do |s,cup,station,ratio|
+          along=c[:height_range][0]+s
+          holes=[-1,1].map { |k| C.add(C.add(C.mul(c[:lateral],across),C.mul(nd,face)),C.mul(c[:seam],along+k*pitch/2.0)) }
+          {'kind'=>'holes','points'=>holes,'verification_points'=>holes,'center'=>cup,'diameter'=>pilot_d,'depth'=>pilot_depth,
+           'normal'=>C.mul(nd,-c[:inner]),'owner'=>'a','name'=>"Lỗ mồi bản lề #{t['name']}",'tool'=>C.field(t,'holeD1.toolName',''),
+           'cut_type'=>C.field(t,'holeD1.cutType','drill'),'tool_diameter'=>val.call('holeD1.toolDiameter',pilot_d),
+           'cut_passes'=>[val.call('holeD1.cutPass',1).to_i,1].max,'station'=>station,'station_ratio'=>ratio,'hinge_axis'=>pilot_axis,'pilot'=>true}
+        end
+      end
       # OneClick orients the cup frame with Y along the hinge axis, pointing up when vertical.
       axis=c[:seam];axis=C.mul(axis,-1) if axis.each_with_index.max_by { |v,_| v.abs }.first<0
       offsets.each_with_index do |s,i|
@@ -279,6 +300,7 @@ module HPLink3
         suffix=offsets.length==1 ? 'center' : i==0 ? 'first' : i==offsets.length-1 ? 'last' : "middle:#{i}"
         features << f.merge('station'=>"hinge:#{suffix}",'station_ratio'=>s/c[:span],'tool_diameter'=>val.call('holeD.toolDiameter',5),
           'cut_passes'=>val.call('holeD.cutPass',1).to_i,'hinge_type'=>c[:type],'item_key'=>C.field(t,'itemKey',''),'hinge_axis'=>axis)
+        features << pilots.call(s,center,"hinge:#{suffix}",s/c[:span]) if pilots
       end
       C.validate_features(features,c)
       # The template's own letter wins (a hinge type chosen by hand); the rule set always
@@ -287,7 +309,7 @@ module HPLink3
       features.each { |f| f['hinge_type']=letter }
       custom=(t['output_layers']||{})['hinge'].to_s.strip
       layer=custom.empty? ? "HP_BANLE_#{letter}" : custom
-      features=features.map { |f| f.merge('layer'=>layer,'layer_role'=>'hinge','template_id'=>t['id'],'template_name'=>t['name'],'segments'=>p['num_of_segment']) }
+      features=features.map { |f| f.merge('layer'=>layer,'layer_role'=>f['pilot'] ? 'hinge_pilot' : 'hinge','template_id'=>t['id'],'template_name'=>t['name'],'segments'=>p['num_of_segment']) }
       [features,nil]
     end
     # Keep hinges off shelves fixed to the same support: a hinge whose cup (plus "Khoảng

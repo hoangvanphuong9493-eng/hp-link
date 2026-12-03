@@ -264,7 +264,13 @@ module Sketchup
     def add_line(a,b);e=Edge.new(a,b,self);@items << e;e;end
     def add_edges(*pts);pts=pts.flatten(1) if pts.length==1;pts.each_cons(2).map { |a,b| add_line(a,b) };end
     def add_curve(*pts);add_edges(*pts);end
-    def add_circle(*);[];end
+    # As SketchUp: the edges of a polygon of n segments around center, normal to `normal`.
+    def add_circle(center,normal,radius,n=24)
+      c=Geom::Point3d.new(center.to_a);z=Geom::Vector3d.new(normal.to_a).normalize
+      u=(z.to_a[0].abs<0.9 ? Geom::Vector3d.new(1,0,0) : Geom::Vector3d.new(0,1,0)).cross(z).normalize;v=z.cross(u)
+      pts=(0..n).map { |k| a=2*Math::PI*k/n;Geom::Point3d.new((0..2).map { |i| c.to_a[i]+radius*(Math.cos(a)*u.to_a[i]+Math.sin(a)*v.to_a[i]) }) }
+      pts.each_cons(2).map { |p,q| add_line(p,q) }
+    end
     def add_cpoint(p);c=ConstructionPoint.new(p);c.collection=self;@items << c;c;end
     def add_cline(*);c=ConstructionLine.new;c.collection=self;@items << c;c;end
     def add_text(t,p,v=nil);x=Text.new(t,p,v);x.collection=self;@items << x;x;end

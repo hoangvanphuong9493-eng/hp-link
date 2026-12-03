@@ -60,7 +60,7 @@
    section(left,'Gia công rãnh / dao',current.fields.filter(f=>f.group==='tool'));
    for(const slot of ['holeD','holeD1','holeD2','holeD3']){
     const column=['holeD','holeD1'].includes(slot)?left:right;
-    section(column,'Gia công '+slot.replace('hole',''),current.fields.filter(f=>f.group===slot&&!f.key.includes('.sideTool')));
+    section(column,current.oneclick_type==='hinge'&&slot==='holeD1'?'Lỗ khoan mồi trên cánh (D1) — dùng cùng L2, L3':'Gia công '+slot.replace('hole',''),current.fields.filter(f=>f.group===slot&&!f.key.includes('.sideTool')));
     section(column,'Lỗ bên '+slot.replace('hole',''),current.fields.filter(f=>f.group===slot&&f.key.includes('.sideTool')));
    }
    for(const group of [...new Set(current.fields.map(f=>f.group))].filter(g=>!['Bố trí','tool','holeD','holeD1','holeD2','holeD3'].includes(g)))section(right,({'end_connector':'Liên kết hai đầu','middle_connector':'Liên kết ở giữa'})[group]||group,current.fields.filter(f=>f.group===group));

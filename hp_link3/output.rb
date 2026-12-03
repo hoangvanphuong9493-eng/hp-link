@@ -194,6 +194,8 @@ module HPLink3
         group.layer=layer
         if feature['kind']=='circle'
           edges=group.entities.add_circle(Geom::Point3d.new(0,0,0),Geom::Vector3d.new(0,0,1),feature.fetch('diameter')/2.0/25.4,feature.fetch('segments',96))
+        elsif feature['kind']=='holes'
+          edges=feature.fetch('points').flat_map { |p| group.entities.add_circle(su_point(p).transform(frame.inverse),Geom::Vector3d.new(0,0,1),feature.fetch('diameter')/2.0/25.4,24) }
         elsif feature['stock_extension_mm']
           edges=male_tab(group,feature,frame)
         else
@@ -252,7 +254,7 @@ module HPLink3
     end
     # ---- OneClick native output (matches HP_LINK_oneclick_audit of a OneClick cabinet) ----
     NATIVE_LAYERS={'oc_cam'=>'Fuji_miscellaneous','chot_cam'=>'Fuji_miscellaneous','chot_side'=>'Fuji_miscellaneous','hinge35'=>'Fuji_miscellaneous',
-      'tool_path'=>'Fuji_miscellaneous','dogbone_female'=>'Fuji_dogbone_female','dogbone_male'=>'Fuji_dogbone_male','chanel'=>'Fuji Groove'}.freeze
+      'hinge31'=>'Fuji_miscellaneous','tool_path'=>'Fuji_miscellaneous','dogbone_female'=>'Fuji_dogbone_female','dogbone_male'=>'Fuji_dogbone_male','chanel'=>'Fuji Groove'}.freeze
     # Hinge marks engraved in the cup, in cup-frame millimetres (A and B as read from OneClick).
     HINGE_MARKS={
       'A'=>[[[-6.69,-7.433],[-3.568,-0.446]],[[0.0,7.433],[3.568,-0.446]],[[-3.568,-0.446],[0.0,7.433]],[[3.568,-0.446],[6.69,-7.433]],[[-3.568,-0.446],[3.568,-0.446]]],
@@ -284,6 +286,10 @@ module HPLink3
     # Origin and axes (model mm) of a OneClick fitting group, as read from OneClick models.
     def native_frame(type,feature)
       case type
+      when 'hinge31'
+        # Frame of the cup it belongs to (OneClick: one object per cup, both holes in it).
+        z=Core.mul(Core.unit(feature.fetch('normal')),-1);y=Core.unit(feature.fetch('hinge_axis'))
+        [feature.fetch('center'),Core.cross(y,z),y,z]
       when 'oc_cam','chot_cam','hinge35','chot_side'
         normal=Core.unit(feature.fetch('normal'))
         # Z is the outward normal of the drilled face; the chot_side marker sits on A's
@@ -317,6 +323,13 @@ module HPLink3
           direction=group.entities.add_group
           line=direction.entities.add_line(Geom::Point3d.new(0,-0.5/25.4,0),Geom::Point3d.new(0,0.5/25.4,0))
           line.set_attribute('fuji_dict','direction_line',true)
+        end
+      when 'hinge31'
+        frame=native_frame(type,feature);set_frame(group,panel,*frame)
+        origin,x,y=frame
+        feature.fetch('points').each do |p|
+          d=Core.sub(p,origin);local=Geom::Point3d.new(Core.dot(d,x)/25.4,Core.dot(d,y)/25.4,0)
+          group.entities.add_circle(local,Geom::Vector3d.new(0,0,1),feature.fetch('diameter')/2.0/25.4,24)
         end
       when 'dogbone_female'
         set_frame(group,panel,*native_frame(type,feature))
@@ -399,6 +412,7 @@ module HPLink3
       case type
       when 'oc_cam','chot_cam' then group.set_attribute(d,'minifix_modal',true)
       when 'hinge35' then group.set_attribute(d,'minifix_modal',true);group.set_attribute(d,'hinge_type',nil)
+      when 'hinge31' then group.set_attribute(d,'cut_depth',Core.field(template,'holeD1.cutDepth','').to_s);group.set_attribute(d,'minifix_modal',true)
       when 'tool_path'
         {'automatic_hinge_mark'=>true,'automatic_operation_order'=>'after_hinge35','closed'=>false,'hinge_mark_ready'=>true,
          'hinge_mark_type'=>feature['hinge_type']}.each { |k,v| group.set_attribute(d,k,v) }
@@ -410,6 +424,7 @@ module HPLink3
     def oneclick_type(feature)
       return 'chanel' if feature['layer_role']=='groove'
       return 'hinge35' if feature['layer_role']=='hinge'
+      return 'hinge31' if feature['layer_role']=='hinge_pilot'
       return ONECLICK_TYPES[feature['name']] if ONECLICK_TYPES[feature['name']]
       return 'chot_cam' if feature['name'].to_s.end_with?('mặt B')
       return 'chot_side' if feature['name'].to_s.end_with?('cạnh A')
@@ -424,6 +439,7 @@ module HPLink3
         side=feature['marker'] ? 0 : feature['diameter']
         {'name'=>t['name'],'diameter'=>side,'distance_h'=>f.call('distance_h').to_s,'rdepth'=>feature['marker'] ? 0 : feature['depth'],'tool_name'=>f.call('holeD1.sideToolName').to_s}
       when 'hinge35' then {'name'=>t['name'],'diameter'=>feature['diameter'],'tool_diameter'=>f.call('holeD.toolDiameter',5),'cut_depth'=>f.call('holeD.cutDepth').to_s,'cut_pass'=>f.call('holeD.cutPass','1').to_s,'tool_name'=>f.call('holeD.toolName').to_s,'cut_type'=>f.call('holeD.cutType','inside').to_s}
+      when 'hinge31' then {'name'=>t['name'],'diameter'=>feature['diameter'],'tool_diameter'=>feature['tool_diameter'],'cut_depth'=>f.call('holeD1.cutDepth').to_s,'cut_pass'=>f.call('holeD1.cutPass','1').to_s,'tool_name'=>f.call('holeD1.toolName').to_s,'itemKey'=>nil,'cut_type'=>f.call('holeD1.cutType','drill').to_s}
       when 'tool_path'
         tool=f.call('markToolName').to_s
         {'name'=>"Hinge mark #{feature['hinge_type']}",'cutDepth'=>feature['depth'].to_f+f.call('markCutDepth','1').to_f,'cutPass'=>1,'cutType'=>'on_vector','toolName'=>tool.empty? ? '0' : tool,
