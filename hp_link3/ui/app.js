@@ -26,9 +26,15 @@
     for(const f of window.HPLinkCatalog.settings)if(!v.settings.some(x=>x.key===f.key))v.settings.push(copy(f));
     // Dogbone templates made before 3.38 get the cut type of their D1 / D2 holes (Khoan).
     const dogbone=window.HPLinkCatalog.templates.find(t=>t.oneclick_type==='dogbone');
-    if(dogbone)for(const t of v.templates.filter(t=>t.oneclick_type==='dogbone'))for(const slot of ['holeD1','holeD2']){
-      const key=slot+'.cutType',src=dogbone.fields.find(f=>f.key===key);if(!src||t.fields.some(f=>f.key===key))continue;
-      let at=-1;t.fields.forEach((f,i)=>{if(f.key.startsWith(slot+'.'))at=i;});t.fields.splice(at<0?t.fields.length:at+1,0,copy(src));
+    // 3.39: "Mặt đối diện" of each hole; a template ticked as a whole (3.38) ticks both.
+    if(dogbone)for(const t of v.templates.filter(t=>t.oneclick_type==='dogbone')){
+      const whole=t.fields.find(f=>f.key==='opposite');
+      for(const slot of ['holeD1','holeD2'])for(const key of [slot+'.cutType',slot+'.opposite']){
+        const src=dogbone.fields.find(f=>f.key===key);if(!src||t.fields.some(f=>f.key===key))continue;
+        const add=copy(src);if(key.endsWith('.opposite')&&whole&&whole.value===true)add.value=true;
+        let at=-1;t.fields.forEach((f,i)=>{if(f.key.startsWith(slot+'.'))at=i;});t.fields.splice(at<0?t.fields.length:at+1,0,add);
+      }
+      if(whole&&whole.value===true)whole.value=false;
     }
     return v;
   }

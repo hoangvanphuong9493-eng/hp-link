@@ -13,7 +13,7 @@ module HPLink3
   # Whole projects (many cabinets) live in one model.
   MAX_RELATIONS=20_000
   MAX_PANELS=1500
-  VERSION = '3.38.0'.freeze
+  VERSION = '3.39.0'.freeze
   # A board has at least 5 faces: a triangle (stair gusset, corner piece) has 2 + 3.
   MIN_BOARD_FACES = 5
   # Smallest side of a part (mm): a 25 mm slat is a part (it was 30, so lam were left out).

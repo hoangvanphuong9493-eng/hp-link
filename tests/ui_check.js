@@ -26,7 +26,16 @@ for(const w of [440,520,1000]){
     for(const t of cfg.templates)if(t.oneclick_type==='dogbone')t.fields=t.fields.filter(f=>!/^holeD[12]\.cutType$/.test(f.key));
     window.HPLinkBoot({config:cfg,page:'library',selection:{count:0,names:[],key:'',model_id:'1'}});
     [...document.querySelectorAll('.family-tabs button')].find(x=>x.textContent==='Dogbone').click();
-    return [...document.querySelectorAll('.parameter-fields .field span')].map(s=>s.textContent);});
+    return [...document.querySelectorAll('.parameter-fields label span')].map(s=>s.textContent);});
   for(const l of ['Kiểu cắt D1','Kiểu cắt D2'])if(!labels.includes(l)){bad++;console.log('Thiếu ô',l);}
+  if(labels.filter(l=>l.startsWith('Mặt đối diện (khoan')).length!==2){bad++;console.log('Cần 2 ô Mặt đối diện (D1, D2)',labels);}
+  if(labels.includes('Mặt đối diện')){bad++;console.log('Ô Mặt đối diện chung vẫn hiện');}
+  // A template ticked as a whole in 3.38 ticks D1 and D2.
+  const moved=await p.evaluate(()=>{const cfg=JSON.parse(JSON.stringify(window.HPLinkCatalog));
+    for(const t of cfg.templates)if(t.oneclick_type==='dogbone'){t.fields=t.fields.filter(f=>!/^holeD[12]\.(cutType|opposite)$/.test(f.key));t.fields.find(f=>f.key==='opposite').value=true;}
+    window.HPLinkBoot({config:cfg,page:'library',selection:{count:0,names:[],key:'',model_id:'1'}});
+    const saved=JSON.parse(localStorage.getItem('hp_link3_config'));const t=saved.templates.find(t=>t.oneclick_type==='dogbone');
+    return ['opposite','holeD1.opposite','holeD2.opposite'].map(k=>t.fields.find(f=>f.key===k).value);});
+  if(JSON.stringify(moved)!=='[false,true,true]'){bad++;console.log('Chuyển Mặt đối diện cũ sai',moved);}
   await p.close();}
 await b.close();console.log(bad?bad+' lỗi':'Giao diện: OK');process.exit(bad?1:0);})();

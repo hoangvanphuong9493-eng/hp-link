@@ -1,3 +1,9 @@
+# HP LINK 3.39.0 — Mặt đối diện riêng cho D1 và D2 của mộng Dogbone
+
+- **Mặt đối diện tách riêng**: nhóm Gia công D1 và nhóm Gia công D2 của mẫu Dogbone mỗi nhóm có ô **"Mặt đối diện (khoan từ mặt ngoài tấm nhận)"**. Tích ô nào thì lỗ đó nằm ở mặt ngoài tấm nhận (ví dụ mặt ngoài của hồi khi đợt bắt vào hồi). Ô không tích thì lỗ vẫn ở mặt mộng âm.
+- Ô "Mặt đối diện" chung của mẫu Dogbone được bỏ khỏi trang cài đặt. Mẫu đã tích ô chung ở bản 3.38 tự chuyển thành tích cả D1 và D2. Liên kết lưu từ bản 3.38 vẫn đọc ô chung như trước.
+- **Lưu cài đặt mẫu** nay nhắc: liên kết đã tạo vẫn giữ bản sao mẫu cũ, bấm **"Áp dụng cho liên kết đã tạo"** để chúng nhận thay đổi. Trong file Untitled.skp, 2 liên kết Dogbone 60_KHOANMOI (đợt – hồi) được tạo khi chưa tích Mặt đối diện, nên lỗ vẫn ở mặt mộng âm.
+
 # HP LINK 3.38.0 — mộng Dogbone: kiểu đường cắt D1 / D2 và Mặt đối diện
 
 - **Kiểu đường cắt cho lỗ D1, D2 của mộng Dogbone** (Mẫu liên kết → Dogbone, nhóm Gia công D1 / D2): chọn Khoan, Cắt trong, Cắt ngoài, Phay hốc… Mặc định là Khoan, đúng như trước. Mẫu đã lưu (ví dụ Dogbone 60_KHOANMOI) được tự thêm 2 ô này khi mở cài đặt.

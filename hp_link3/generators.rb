@@ -152,8 +152,11 @@ module HPLink3
           # D1 / D2 beside the slot (L4 / L3 past its ends), on the receiving board: on the
           # slot face, or with "Mặt đối diện" drilled from the board's other face (screw
           # pilot holes driven from outside into the tenon board).
-          opposite=field(t,'opposite',false)==true
+          # Each hole has its own "Mặt đối diện" (holeD1.opposite / holeD2.opposite); the
+          # template-wide one of 3.38 still turns both.
+          both=field(t,'opposite',false)==true
           [['holeD1','distance_l4',-1],['holeD2','distance_l3',1]].each do |key,lkey,sign|
+            opposite=both || field(t,key+'.opposite',false)==true
             diameter=val.call(key+'.diameter',:b,0);next if diameter<=0
             distance=slot_length/2+val.call(lkey,:b,0)
             cut=val.call(key+'.cutDepth',:b,0)
