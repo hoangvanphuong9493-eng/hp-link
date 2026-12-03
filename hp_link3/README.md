@@ -1,3 +1,9 @@
+# HP LINK 3.38.0 — mộng Dogbone: kiểu đường cắt D1 / D2 và Mặt đối diện
+
+- **Kiểu đường cắt cho lỗ D1, D2 của mộng Dogbone** (Mẫu liên kết → Dogbone, nhóm Gia công D1 / D2): chọn Khoan, Cắt trong, Cắt ngoài, Phay hốc… Mặc định là Khoan, đúng như trước. Mẫu đã lưu (ví dụ Dogbone 60_KHOANMOI) được tự thêm 2 ô này khi mở cài đặt.
+- **Mặt đối diện** (ô tích trong mẫu Dogbone): trước đây tích vào thì báo lỗi "cần xác minh cấu hình". Nay lỗ D1 / D2 được khoan từ mặt ngoài của tấm nhận, đúng chỗ bắt vít từ ngoài vào mộng. Rãnh âm và mộng dương giữ nguyên. Nếu mặt ngoài đó có liên kết khác trùng chỗ, ví dụ đợt ở khoang bên kia thanh chia, liên kết bị bỏ qua và báo "xung đột".
+- Mẫu Dogbone không đặt D1 / D2 thì không đổi gì.
+
 # HP LINK 3.37.0 — lỗ khoan mồi bản lề trên cánh, Tìm theo ID nhẹ hơn nữa
 
 - **Lỗ khoan mồi bản lề trên cánh (như OneClick)**: trong mẫu bản lề (Mẫu liên kết → Bản lề), các ô **L2** (khoảng cách 2 lỗ mồi), **L3** (cách mép cánh) và nhóm **Lỗ khoan mồi trên cánh (D1)** (đường kính, dao, độ sâu, số lượt, kiểu cắt) nay có tác dụng.

@@ -122,7 +122,6 @@ module HPLink3
         feature_start=features.length
         p=add(c[:base],mul(seam,s))
         if t['family']=='Dogbone'
-          raise ArgumentError, 'Dogbone mặt đối diện cần xác minh cấu hình trước khi tạo' if field(t,'opposite',false)
           length=val.call('distance_l1',:a,60);height=val.call('distance_l2',:a,10)
           clearance=val.call('tolerance',:b,0);extra=val.call('extra_grooves',:b,0)
           depth=val.call('female_depth',:b,13);tool=val.call('tool.toolDiameter',:b,5)
@@ -150,12 +149,18 @@ module HPLink3
             'normal'=>mul(na,-1),'depth'=>c[:a][:thickness],'owner'=>'a','name'=>'Biên mộng dương',
             'tool'=>field(t,'tool.toolName',''),'cut_type'=>'outside','reference_only'=>true,
             'stock_extension_mm'=>height,'cut_passes'=>passes.to_i}
+          # D1 / D2 beside the slot (L4 / L3 past its ends), on the receiving board: on the
+          # slot face, or with "Mặt đối diện" drilled from the board's other face (screw
+          # pilot holes driven from outside into the tenon board).
+          opposite=field(t,'opposite',false)==true
           [['holeD1','distance_l4',-1],['holeD2','distance_l3',1]].each do |key,lkey,sign|
             diameter=val.call(key+'.diameter',:b,0);next if diameter<=0
             distance=slot_length/2+val.call(lkey,:b,0)
             cut=val.call(key+'.cutDepth',:b,0)
             raise ArgumentError, 'Lỗ kèm dogbone sâu vượt tấm nhận' if cut>c[:b][:thickness]
-            features << circle(add(p,mul(seam,sign*distance)),c[:into_b],diameter,cut,'b',key,field(t,key+'.toolName',''))
+            at=add(p,mul(seam,sign*distance));into=c[:into_b]
+            if opposite then at=add(at,mul(into,c[:b][:thickness]));into=mul(into,-1) end
+            features << circle(at,into,diameter,cut,'b',key,field(t,key+'.toolName',''),field(t,key+'.cutType','drill'))
           end
         elsif t['oneclick_type']=='chot_dot'
           diameter=val.call('holeD.diameter',:b,5);depth=val.call('holeD.cutDepth',:b,13)

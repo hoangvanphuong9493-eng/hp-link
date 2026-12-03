@@ -24,6 +24,12 @@
     // Settings added in later versions are filled in from the built-in catalog.
     v.settings=v.settings.filter(x=>!['write_oneclick_edge','oneclick_native_records'].includes(x.key));
     for(const f of window.HPLinkCatalog.settings)if(!v.settings.some(x=>x.key===f.key))v.settings.push(copy(f));
+    // Dogbone templates made before 3.38 get the cut type of their D1 / D2 holes (Khoan).
+    const dogbone=window.HPLinkCatalog.templates.find(t=>t.oneclick_type==='dogbone');
+    if(dogbone)for(const t of v.templates.filter(t=>t.oneclick_type==='dogbone'))for(const slot of ['holeD1','holeD2']){
+      const key=slot+'.cutType',src=dogbone.fields.find(f=>f.key===key);if(!src||t.fields.some(f=>f.key===key))continue;
+      let at=-1;t.fields.forEach((f,i)=>{if(f.key.startsWith(slot+'.'))at=i;});t.fields.splice(at<0?t.fields.length:at+1,0,copy(src));
+    }
     return v;
   }
   try { const saved=localStorage.getItem('hp_link3_config'); if(saved)config=validConfig(JSON.parse(saved)); } catch(e) { /* A local browser can restrict storage; current session still works. */ }
