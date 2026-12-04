@@ -140,7 +140,11 @@ module HPLink3
     # where the face is open. :blocked where a board of the same cabinet (`peers`, a Hash of
     # paths) stands 0.3..`narrow` mm off the face: a fitting there is refused (no_fitting_gap),
     # the cabinet being assembled as one. Solids in `skip` (drawers, doors) hide nothing.
-    def cover_gaps(a,b,solids,peers: {},skip: {},narrow: 0.0)
+    # `twins`: boards doubling A (Hồi kép: another side of the same cabinet lying flat on its
+    # face along the joint). Such a board is part of A: neither it nor what lies behind it
+    # hides or blocks the cam, the face is chosen as for one board (OneClick: both layers of
+    # a doubled side take the cam on the face turned to the inside).
+    def cover_gaps(a,b,solids,peers: {},skip: {},narrow: 0.0,twins: {})
       n=a[:normal];nb=b[:normal];seam=Core.cross(n,nb);return [nil,nil] if Core.length(seam)<0.5
       seam=Core.unit(seam)
       ca=Core.dot(a[:center],nb);cb=Core.dot(b[:center],nb);dir=ca>=cb ? 1 : -1
@@ -154,6 +158,14 @@ module HPLink3
       end
       [-1,1].map do |side|
         face=t+side*a[:thickness]/2.0;blocked=false
+        doubled=!twins.empty? && near.any? do |s|
+          next false unless twins[s[:path]] && !s[:faces]
+          pn=s[:corners].map { |c| Core.dot(c,n) };gap=side>0 ? pn.min-face : face-pn.max
+          next false unless gap.abs<=0.31
+          pb=s[:corners].map { |c| Core.dot(c,nb) };pu=s[:corners].map { |c| Core.dot(c,seam) }
+          [pb.max,zone[1]].min-[pb.min,zone[0]].max>=0.8*(zone[1]-zone[0]) && [pu.max,span[1]].min-[pu.min,span[0]].max>=0.5*(span[1]-span[0])
+        end
+        next nil if doubled
         out=Core.mul(n,side);mid=Core.add(Core.add(Core.add(a[:center],Core.mul(out,a[:thickness]/2.0)),Core.mul(nb,(zone[0]+zone[1])/2.0-ca)),Core.mul(seam,(span[0]+span[1])/2.0-sa))
         walls=near.select { |s| s[:faces] }.flat_map do |s|
           s[:faces].filter_map do |fn,d,lo,hi|
@@ -271,23 +283,74 @@ module HPLink3
         end
       end.uniq { |x,st,y| [x.object_id,st,y.object_id] }
     end
+    # Holes a joint drills into B from B's far face (dogbone pilot holes with Mặt đối diện):
+    # they come out on the face that the board across B is joined to (Hồi / vách giữa chung
+    # with shelves left and right). face_marks of those holes only (with station).
+    def far_face_marks(a,b,features)
+      toward=Core.dot(Core.sub(a[:center],b[:center]),b[:normal])
+      return [] if toward.abs<1.0e-6
+      far=(features || []).select { |f| f['owner']=='b' && f['normal'] && Core.dot(f['normal'],b[:normal])*(toward>0 ? 1 : -1)>0.99 }
+      face_marks(a,b,far,true)
+    end
+    # Such a hole on the machining of another joint, same face of the same board:
+    # [item, station, other item] (the joint drilling the hole moves).
+    def far_face_overlaps(items)
+      all=items.flat_map { |item| face_marks(item[:a],item[:b],item[:features],true).map { |m| m+[item] } }
+      items.flat_map do |item|
+        far_face_marks(item[:a],item[:b],item[:features]).flat_map do |path,side,_,_,box,_,station|
+          all.filter_map do |o|
+            next unless o[0]==path && o[1]==side && !o[7].equal?(item)
+            [item,station,o[7]] if box.zip(o[4]).all? { |(a0,a1),(b0,b1)| [a1,b1].min-[a0,b0].max>0.01 }
+          end
+        end
+      end.uniq { |x,st,y| [x.object_id,st,y.object_id] }
+    end
+    # With far-face holes on either joint, the position at `station` of item is clear of other
+    # when: its far holes are offset away from other's machining on that face (and other's far
+    # holes from its machining), and nothing of both reaching through the board is that close.
+    def far_clear?(item,station,other,offset)
+      near=lambda { |p,q| p.zip(q).all? { |(a0,a1),(b0,b1)| [a1,b1].min-[a0,b0].max>-offset+0.01 } }
+      mine=face_marks(item[:a],item[:b],item[:features],true).select { |m| m[6]==station }
+      theirs=face_marks(other[:a],other[:b],other[:features],true)
+      my_far=far_face_marks(item[:a],item[:b],item[:features]).select { |m| m[6]==station }
+      their_far=far_face_marks(other[:a],other[:b],other[:features])
+      return true if my_far.empty? && their_far.empty?
+      my_far.none? { |m| theirs.any? { |o| o[0]==m[0] && o[1]==m[1] && near.call(m[4],o[4]) } } &&
+        their_far.none? { |o| mine.any? { |m| o[0]==m[0] && o[1]==m[1] && near.call(m[4],o[4]) } } &&
+        mine.none? { |m| theirs.any? { |o| o[0]==m[0] && o[1]==-m[1] && m[3]+o[3]>=m[5]-0.01 && near.call(m[4],o[4]) } }
+    end
+    # Moved machining stays on the boards (not on an edge: the commit checks the real faces).
+    def on_boards?(item,features)
+      features.all? do |f|
+        next true if f['from_face']
+        panel=f['owner']=='a' ? item[:a] : item[:b];next true unless panel && panel[:axes]
+        Core.validation_points(f).all? do |p|
+          delta=Core.sub(p,panel[:center])
+          panel[:axes].each_with_index.all? { |axis,i| Core.dot(delta,axis).abs<=panel[:sizes][i]/2+(i==panel[:ti] ? 0.31 : 0.01) }
+        end
+      end
+    end
     # Such a position (only that one) moves along the joint until the outlines are offset
-    # apart; what cannot be cleared is reported.
+    # apart; what cannot be cleared is reported. Pilot holes drilled from the far face
+    # (dogbone Mặt đối diện) also keep offset away from the joint across the board.
     def clear_through!(items,offset)
       warnings=[]
-      through_overlaps(items).each do |item,station,other|
+      entries=through_overlaps(items).map { |e| e+[false] }+far_face_overlaps(items).map { |e| e+[true] }
+      entries.each do |item,station,other,far|
+        next if far && far_clear?(item,station,other,offset) # cleared by an earlier move
         record=item[:record];moves=record['auto_moves'] || {};done=false
         (1..12).flat_map { |k| [k*10.0,-k*10.0] }.each do |step|
           trial=moves.merge(station=>moves[station].to_f+step)
           prepared=(item[:regen].call('auto_moves'=>trial) rescue nil)
           next unless prepared && !prepared[:suppressed] && prepared[:features].length==item[:features].length
+          next unless on_boards?(item,prepared[:features])
           test=item.merge(features:prepared[:features])
           mine=face_marks(test[:a],test[:b],test[:features],true).select { |m| m[6]==station && m[1]<0 }
           theirs=face_marks(other[:a],other[:b],other[:features],true)
           clear=mine.all? do |m|
             theirs.none? { |o| o[0]==m[0] && o[1]==-m[1] && m[4].zip(o[4]).all? { |(a0,a1),(b0,b1)| [a1,b1].min-[a0,b0].max>-offset+0.01 } }
           end
-          next unless clear
+          next unless clear && far_clear?(test,station,other,offset)
           record['auto_moves']=trial;item[:features]=prepared[:features];done=true;break
         end
         warnings << [item,other] unless done
@@ -439,6 +502,19 @@ module HPLink3
       end
       pairs
     end
+    # Two boards passing right through each other (each runs on past both faces of the
+    # other): a halved joint cut in the drawing (OneClick khấu: Thanh chia đứng × Thanh chia
+    # ngang of a bed). No edge of one meets the face of the other: no cam / dowel, as OneClick.
+    def crossing?(a,b,tolerance=0.3)
+      return false unless Core.dot(a[:normal],b[:normal]).abs<1.0e-5
+      through=lambda do |p,q|
+        c=Core.dot(p[:center],q[:normal]);r=Core.radius(p,q[:normal]);t=Core.dot(q[:center],q[:normal])
+        c-r<t-q[:thickness]/2.0-tolerance && c+r>t+q[:thickness]/2.0+tolerance
+      end
+      seam=Core.unit(Core.cross(a[:normal],b[:normal]))
+      sa=Core.dot(a[:center],seam);ra=Core.radius(a,seam);sb=Core.dot(b[:center],seam);rb=Core.radius(b,seam)
+      through.call(a,b) && through.call(b,a) && [sa+ra,sb+rb].min-[sa-ra,sb-rb].max>tolerance
+    end
     def oriented_contact(a,b)
       begin
         return Core.contact(a,b)
@@ -493,24 +569,32 @@ module HPLink3
       end
       # Cam face chosen per board: hidden faces first (cam_face_hidden), then the height rule.
       scopes_info={};solids_list=nil
-      auto_face=lambda do |a,b|
-        key=a[:scope]||'selection'
+      auto_face=lambda do |a,b,board=a|
+        key=board[:scope]||'selection' # a rectangle of a notched board: the board's cabinet
         info=scopes_info[key] ||= begin
           scope=panels.select { |p| (p[:scope]||'selection')==key }
           middle=Core.mul(scope.map { |p| p[:center] }.inject([0,0,0]) { |sum,v| Core.add(sum,v) },1.0/scope.length)
           movable=scope.select { |p| Operations.movable_part?(p) || %w[door drawer_part drawer_front drawer_bottom].include?(typed[path_key(p)]['role']) }
-          {low:policy['cam_face_datum']>0 ? 0.0 : limits(scope,up)[0],middle:middle,back:policy['cam_face_hidden']>0 ? back_direction(scope,typed,middle) : nil,
-           peers:(scope-movable).to_h { |p| [p[:path],true] },movable:movable.to_h { |p| [p[:path],true] }}
+          # A cabinet laid down (OneClick bed: its frame's up is level): faces follow the
+          # cabinet's own up, heights measured from its foot (the floor is along another axis).
+          own=scope.first[:frame_up];own=nil unless own && scope.all? { |p| p[:frame_up] && Core.dot(p[:frame_up],own)>0.999 } && Core.dot(own,up).abs<0.98
+          own_up=own || up
+          {up:own_up,low:policy['cam_face_datum']>0 && !own ? 0.0 : limits(scope,own_up)[0],middle:middle,back:policy['cam_face_hidden']>0 ? back_direction(scope,typed,middle) : nil,
+           peers:(scope-movable).to_h { |p| [p[:path],true] },movable:movable.to_h { |p| [p[:path],true] },scope:scope}
         end
+        vertical=Core.dot(a[:normal],info[:up]).abs<=0.98
         gaps=nil
         if policy['cam_face_hidden']>0
           solids_list ||= begin
             given=options['solids'];given=given.call if given.respond_to?(:call)
             given.is_a?(Array) ? given : panels.map { |p| panel_solid(p) }
           end
-          gaps=cover_gaps(a,b,solids_list,peers:info[:peers],skip:info[:movable],narrow:policy['no_fitting_gap'])
+          # A standing board doubled by another of the same role (Hồi kép).
+          role=typed[path_key(a)]['role']
+          twins=vertical ? info[:scope].select { |p| p[:path]!=a[:path] && typed[path_key(p)]['role']==role }.to_h { |p| [p[:path],true] } : {}
+          gaps=cover_gaps(a,b,solids_list,peers:info[:peers],skip:info[:movable],narrow:policy['no_fitting_gap'],twins:twins)
         end
-        cam_face_sign(a,info[:low],info[:middle],up,policy['cam_face_height'],gaps,info[:back])
+        cam_face_sign(a,info[:low],info[:middle],info[:up],policy['cam_face_height'],gaps,info[:back])
       end
       unidentified_ref=refs['tam_chua_xac_dinh_tiep_xuc'].to_s
       unidentified_ref=(rule_map(config,set_id,'unidentified')['tam_chua_xac_dinh_tiep_xuc'].to_s rescue '') if unidentified_ref.empty?
@@ -523,8 +607,14 @@ module HPLink3
           back_key=rule_key(*pair_roles,refs,product,customs)
           next unless back_key && !refs[back_key].to_s.empty?
         end
+        if (a[:parts] || b[:parts]) && crossing?(a,b)
+          skipped << {'pair'=>"#{a[:name]} ↔ #{b[:name]}",'key'=>'khau','reason'=>'Hai tấm cắt khấu vào nhau (khấu / halved joint): không khoan cam chốt, như OneClick'};next
+        end
         begin;c=oriented_contact(a,b);rescue ArgumentError;next;end
         contacts+=1;a,b=c[:a],c[:b];title="#{a[:name]} ↔ #{b[:name]}"
+        # Contact found on a rectangle of a notched board: the joint is made between the whole
+        # boards (as every later update reads them), the cam face still chosen at the joint.
+        whole=c[:whole] ? [c[:whole][:a],c[:whole][:b]] : [a,b]
         begin
           key=rule_key(typed[path_key(a)]['role'],typed[path_key(b)]['role'],refs,product,customs);ref=key && refs[key]
           # Boards not drawn by OneClick (role guessed from the name or the shape): two
@@ -547,8 +637,8 @@ module HPLink3
           raise ArgumentError, 'Quy tắc cạnh–mặt cần mẫu cam/chốt/mộng, không phải rãnh hoặc dán cạnh' unless Operations.kind(template)=='connector'
           face_sign=options.fetch('face_sign',1)
           # Cam heads go on the face looking into the cabinet so they stay hidden.
-          face_sign=auto_face.call(a,b) || face_sign unless options.key?('face_sign')
-          add_plan.call(a,b,template,key,face_sign)
+          face_sign=auto_face.call(a,b,whole[0]) || face_sign unless options.key?('face_sign')
+          add_plan.call(*whole,template,key,face_sign)
         rescue ArgumentError => e;errors << {'pair'=>title,'reason'=>e.message};end
       end
       # Bundle-wide operations have their own eligibility and never inherit CAM thresholds.

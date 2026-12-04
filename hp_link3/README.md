@@ -1,3 +1,27 @@
+# HP LINK 3.40.0 — Liên kết giường như OneClick; mộng khoan mồi tự tránh nhau ở hồi / vách giữa chung
+
+- **Giường tạo đúng 16 liên kết như OneClick.** Kiểm tra trên giường "PB G" trong file d764a064-Untitled.skp:
+  - 4 tấm Hồi (Hồi kép trái, phải) ↔ Tấm nóc và ↔ Tấm đáy trong: D12.
+  - Thanh chia đứng ↔ Tấm nóc và ↔ Tấm đáy trong: D12, 2 cam ở 50 và 135 mm. Đoạn tiếp xúc dài 185 mm vì đầu thanh khấc 65 mm để ôm Tấm ngang.
+  - 3 Thanh chia ngang ↔ Hồi trái trong và ↔ Hồi phải trong: D12, 2 cam ở 50 và 135 mm.
+  - **Đã hết 8 lỗi "CAM mặt: vượt biên tấm".** Nguyên nhân: với thanh có khấc ở đầu, HP LINK tìm tiếp xúc trên phần khấc rồi kiểm tra cam theo đúng phần khấc rộng 17,5 mm. Nay vị trí lỗ được kiểm tra theo hình thật của cả tấm.
+  - **Thanh chia đứng và Thanh chia ngang cắt khấu vào nhau (halved joint):** không khoan cam, như OneClick. Trước đây HP LINK khoan cam ngay ở chỗ khấu. Danh sách bỏ qua ghi "Hai tấm cắt khấu vào nhau".
+  - Tấm đứng / Tấm ngang 65 mm vẫn không liên kết vì dưới "Chiều dài tối thiểu cho liên kết" (90 mm), như OneClick.
+- **Mặt cam trên giường:**
+  - **Hồi kép:** cả 2 lớp đặt cam ở mặt quay vào trong giường, như OneClick. Trước đây Hồi ngoài bị đặt cam ra mặt ngoài giường, lộ ra ngoài.
+  - **Giường là tủ OneClick nằm ngửa.** HP LINK nay xét mặt cam theo chiều đứng của chính tủ đó. Thanh chia ngang được coi là đợt của tủ: cam quay về phía chân giường (Tấm đáy) nếu cách đáy không quá "Cao đổi mặt cam", xa hơn thì quay về phía đầu giường.
+  - Trong file mẫu, OneClick quay cam của thanh chia ngang gần đầu giường (cách đáy 1.576 mm) về phía đầu giường. Cài đặt của bạn đang là 1600 nên HP LINK quay về phía chân. Muốn giống hệt thì đặt "Cao đổi mặt cam" ≤ 1575, ví dụ 1500.
+  - Tủ đứng bình thường không đổi gì.
+- **Mộng có khoan mồi ở Mặt đối diện tự tránh nhau trên hồi / vách giữa chung** (đợt hai bên cùng cao độ):
+  - Trước đây lỗ mồi của bên này rơi vào ổ mộng của bên kia.
+  - Nay HP LINK tự dời vị trí mộng của một bên (bước 10 mm, tối đa 120 mm) cho tới khi:
+    - lỗ mồi cách ổ mộng và lỗ của bên kia ít nhất "Lệch liên kết hai mặt cùng tấm" (10 mm);
+    - hai ổ mộng không chồng nhau xuyên qua tấm.
+  - Áp dụng khi chạy bộ quy tắc, khi tạo bằng tay và khi Cập nhật. Cập nhật nhiều lần vẫn giữ nguyên vị trí.
+  - Ví dụ: vách có Đợt 1 và Đợt 1-1 cùng cao 360, mẫu Dogbone 60 có L3 = L4 = 20. Mộng bên phải dời 110 mm, lỗ mồi cách ổ mộng 27,8 mm.
+  - Bộ quy tắc dùng camdogbone cho đợt hai bên vách: trước đây bỏ qua một liên kết vì "xung đột", nay tạo đủ cả hai.
+  - Sửa lỗi "Dogbone âm: không nằm trên mặt thật của tấm" khi mộng bị dời sát mép tấm. Vị trí dời nay phải nằm hẳn trong tấm.
+
 # HP LINK 3.39.0 — Mặt đối diện riêng cho D1 và D2 của mộng Dogbone
 
 - **Mặt đối diện tách riêng**: nhóm Gia công D1 và nhóm Gia công D2 của mẫu Dogbone mỗi nhóm có ô **"Mặt đối diện (khoan từ mặt ngoài tấm nhận)"**. Tích ô nào thì lỗ đó nằm ở mặt ngoài tấm nhận (ví dụ mặt ngoài của hồi khi đợt bắt vào hồi). Ô không tích thì lỗ vẫn ở mặt mộng âm.

@@ -119,7 +119,10 @@ module HPLink3
         c=(box_contact(pa,pb,tolerance) rescue nil)
         best=c if c && real_contact?(c,a,b) && (!best || c[:span]>best[:span])
       end
-      best || raise(error || ArgumentError.new('Hai tấm không tiếp xúc ở cạnh–mặt (chỗ khuyết của tấm)'))
+      raise(error || ArgumentError.new('Hai tấm không tiếp xúc ở cạnh–mặt (chỗ khuyết của tấm)')) unless best
+      # The whole boards stay known: a hole may sit on another rectangle of the same board
+      # (validate_features), e.g. the cam 34.5 mm in from an end notched 17.5 mm deep.
+      best.merge(whole:{a:a,b:b})
     end
     # The joint line lies on material of both boards: just inside A's edge and on B's face.
     def real_contact?(c,a=c[:a],b=c[:b])
@@ -281,6 +284,10 @@ module HPLink3
       validate_features(features,c)
       features
     end
+    def inside_box?(panel,p)
+      delta=sub(p,panel[:center])
+      panel[:axes].each_with_index.all? { |axis,i| dot(delta,axis).abs <= panel[:sizes][i]/2+0.31 }
+    end
     def feature_outline(f)
       return f['points'] if f['kind']=='profile'
       n=f['normal'];u=unit(cross(n,n[0].abs<0.8 ? [1.0,0,0] : [0,1.0,0]));v=cross(n,u)
@@ -288,12 +295,13 @@ module HPLink3
     end
     def validate_features(features,c)
       features.each do |f|
-        panel=c[f['owner'].to_sym]
+        panel=c[f['owner'].to_sym];whole=(c[:whole] || {})[f['owner'].to_sym]
         validation_points(f).each do |p|
-          delta=sub(p,panel[:center])
-          panel[:axes].each_with_index do |axis,i|
-            raise ArgumentError, "#{f['name']}: vượt biên tấm" if dot(delta,axis).abs > panel[:sizes][i]/2+0.31
-          end
+          next if inside_box?(panel,p)
+          # Contact found on one rectangle of a notched board: inside the board's real
+          # outline (any of its rectangles) is inside the board.
+          next if whole && inside_box?(whole,p) && in_parts?(whole,p)
+          raise ArgumentError, "#{f['name']}: vượt biên tấm"
         end
       end
       # Circle collision detection on the same surface; paired edge/face bores are intentional.

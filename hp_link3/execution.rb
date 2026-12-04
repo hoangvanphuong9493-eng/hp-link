@@ -126,6 +126,12 @@ module HPLink3
             panel[:definition_name]=node.definition.name.to_s;panel[:tag]=node.layer.name.to_s
             panel[:oc_sheet_type]=oneclick_attribute(node,'sheet_type');panel[:oc_comp_type]=oneclick_attribute(node,'comp_type')
             panel[:dh_hinge]=(node.get_attribute(DUNGHINH_DICT,'ban_le',nil) rescue nil)
+            # Up of the cabinet the board is in (its outermost OneClick / Dựng Hình frame): a
+            # bed is a cabinet laid on its back, its boards face as in the standing cabinet.
+            if (frame=path.index { |n| fuji_frame?(n) })
+              t=path[0..frame].inject(Geom::Transformation.new) { |m,n| m*n.transformation }
+              up=Geom::Vector3d.new(0,0,1).transform(t).to_a;panel[:frame_up]=Core.unit(up) if Core.length(up)>1.0e-9
+            end
             panel[:name]=node.name.to_s.empty? ? node.definition.name.to_s : node.name.to_s
             panel[:name]="Tấm #{panels.length+1}" if panel[:name].empty?
             panels << panel
@@ -496,27 +502,37 @@ module HPLink3
       return [prepared,[]] unless record.fetch('operation',Operations.kind(record['template']))=='connector' && prepared && !prepared[:suppressed]
       offset=Operations.policy(record['production_settings'] || {})['two_face_offset'];offset=10.0 if offset<=0
       boards=[record['a'],record['b']];key=relation_key(record)
+      far_obstacles=[]
       obstacles=records(model).flat_map do |r|
         next [] if r['id']==record['id'] || (replace && relation_key(r)==key) || ([r['a'],r['b']] & boards).empty?
         next [] unless %w[ok suppressed].include?(r['status'])
         features=(plan(model,r,cache)[:features] rescue nil) || []
+        far_obstacles+=Workflow.far_face_marks(cache[r['a']],cache[r['b']],features)
         Workflow.face_marks(cache[r['a']],cache[r['b']],features,true)
       end
       obstacles+=[cache[record['a']],cache[record['b']]].compact.uniq { |b| b[:path] }.flat_map { |b| foreign_marks(model,b) }
       return [prepared,[]] if obstacles.empty?
-      clash=lambda do |m|
+      overlap=lambda { |p,q,gap| p.zip(q).all? { |(a0,a1),(b0,b1)| [a1,b1].min-[a0,b0].max>gap } }
+      # Pilot holes drilled from the far face (dogbone Mặt đối diện) and slots reaching
+      # through the board (dogbone 13 + 13 in 17.5) on a shared side / divider keep clear too.
+      clash=lambda do |m,far=false|
         obstacles.any? do |o|
           next false unless o[0]==m[0]
-          if o[1]==m[1] then m[4].zip(o[4]).all? { |(a0,a1),(b0,b1)| [a1,b1].min-[a0,b0].max>-1.0 } # same face: holes touch
-          else Core.length(Core.sub(o[2],m[2]))<offset-0.01 # other face: closer than the offset
+          if o[1]==m[1] # same face: holes touch; a far-face hole: closer than the offset
+            overlap.call(m[4],o[4],-1.0) || ((far || far_obstacles.include?(o)) && overlap.call(m[4],o[4],-offset+0.01))
+          else # other face: closer than the offset; outlines over each other right through
+            Core.length(Core.sub(o[2],m[2]))<offset-0.01 || (m[3]+o[3]>=m[5]-0.01 && overlap.call(m[4],o[4],0.01))
           end
         end
       end
-      clashing=lambda { |features| Workflow.face_marks(cache[record['a']],cache[record['b']],features,true).select(&clash).map { |m| m[6] }.compact.uniq }
+      clashing=lambda do |features|
+        a,b=cache[record['a']],cache[record['b']];far=Workflow.far_face_marks(a,b,features)
+        (Workflow.face_marks(a,b,features,true).select { |m| clash.call(m) }+far.select { |m| clash.call(m,true) }).map { |m| m[6] }.compact.uniq
+      end
       warnings=[]
       clashing.call(prepared[:features]).each do |station|
         moves=record['auto_moves'] || {};done=false
-        (1..6).flat_map { |k| [k*offset,-k*offset] }.each do |step|
+        (1..12).flat_map { |k| [k*offset,-k*offset] }.each do |step|
           trial=moves.merge(station=>moves[station].to_f+step);saved=record['auto_moves']
           record['auto_moves']=trial
           attempt=(plan(model,record,cache) rescue nil)
